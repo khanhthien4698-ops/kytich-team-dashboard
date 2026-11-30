@@ -1,6 +1,6 @@
 // lich-zalo: máy chủ tự gửi tin Zalo theo giờ, không cần máy Thiện, không AI (Thiện duyệt 27/11/2026, SQL 020).
 // pg_cron gọi POST {"loai": "seeding"} lúc 9h, 11h30, 17h, 22h (lượt bù sau 20 phút; 9h thêm 28/11, SQL 021) và {"loai": "co_dong"} 8h-8h50 (mỗi 10 phút, gửi 1 lần/ngày).
-//   seeding: tiến độ seeding hôm nay, nội dung y lệnh `bot.mjs tien-do` (22h thêm dòng chốt ngày) → nhóm Team.
+//   seeding: 9h báo kết quả cả ngày hôm qua (30/11); 11h30/17h/22h tiến độ seeding hôm nay, nội dung y lệnh `bot.mjs tien-do` (22h thêm dòng chốt ngày) → nhóm Team.
 //   co_dong: báo cáo ngày hôm qua, y mẫu lịch bao-cao-co-dong-ngay-9h → nhóm Cổ đông. Số bất thường → chỉ nhắn riêng Thiện.
 // Không cần mã để gọi: mỗi khung giờ chỉ gửi đúng 1 lần (bảng lich_zalo_gui), gọi ngoài giờ thì bỏ qua.
 // CHẾ ĐỘ SONG SONG: chưa có secret ZALO_TEAM_ID / ZALO_CODONG_ID thì gửi riêng Thiện (ZALO_CHAT_ID) kèm chữ [Bản máy chủ],
@@ -12,7 +12,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "lich-zalo" → dán file này → TẮT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const V = 'lich-zalo 2026-11-28b'
+const V = 'lich-zalo 2026-11-30'
 const URL = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const KT_URL = 'https://bacoamhbatqpxatrrflz.supabase.co'
@@ -97,6 +97,39 @@ async function tienDo(today: string, hour: number, chot: boolean) {
   return lines.slice(0, 8).join('\n')
 }
 
+// ---- BAT DAU homQua ----
+// Lượt 9h (30/11 Thiện chốt): báo kết quả CẢ NGÀY HÔM QUA, không báo tiến độ hôm nay.
+// "Còn chưa trả lời" = bài cần trả lời từ hôm qua trở về trước vẫn đang giao/nhận cho người đó (tồn tới sáng nay).
+async function homQua(today: string) {
+  const qua = addDays(today, -1)
+  const members = (await sb.from('members').select('*').order('sort_order')).data ?? []
+  const staff = members.filter((m: any) => m.role === 'staff' && m.active && !/^Thành viên \d/.test(m.name))
+  const posts = (await sb.from('seeding_posts').select('member_id,kind').eq('date', qua)).data ?? []
+  const open = ((await sb.from('seed_targets').select('group_name,date,status,assigned_to,taken_by').in('status', ['new', 'taken'])).data ?? [])
+    .filter((t: any) => SEED_GROUPS.includes(t.group_name) && t.date >= SEED_FROM && t.date <= qua)
+  const thRow = (await sb.from('threads_reports').select('data').eq('ngay', qua).maybeSingle()).data
+  const thSeed = [...(thRow?.data?.seeding || []), ...(thRow?.data?.bai || []).filter((x: any) => x.nv && x.link)]
+  const thDoneLinks = new Set(((await sb.from('threads_seed_done').select('link').eq('ngay', qua)).data ?? []).map((x: any) => x.link))
+  const lines = [`📊 Seeding hôm qua ${ddmm(qua)} (báo 9h ${ddmm(today)})`], warn: string[] = []
+  let tDang = 0, tQd = 0, tTL = 0, tCon = 0
+  for (const m of staff) {
+    const mine = posts.filter((p: any) => p.member_id === m.id)
+    const dang = mine.filter((p: any) => p.kind === 'post').length, tl = mine.filter((p: any) => p.kind === 'comment').length
+    const qd = m.seeding_quota || 0
+    const ct = open.filter((t: any) => (t.status === 'new' && t.assigned_to === m.id) || (t.status === 'taken' && t.taken_by === m.id)).length
+    tDang += dang; tQd += qd; tTL += tl; tCon += ct
+    const thMine = thSeed.filter((x: any) => x.giao === m.id), thOk = thMine.filter((x: any) => thDoneLinks.has(x.link)).length
+    const th = thMine.length ? ` · Threads ${thOk}/${thMine.length}` : ''
+    const ok = dang >= qd && ct === 0
+    lines.push(`${ok ? '✅ ' : ''}${m.name}: đăng ${dang}/${qd} · trả lời ${tl}${ct ? ` · còn ${ct} bài chưa trả lời` : ' · hết bài cần trả lời'}${th}`)
+    if (!ok) warn.push(`⚠️ ${m.name} hôm qua chưa đạt: ${[dang < qd && `thiếu ${qd - dang} bài đăng`, ct && `còn ${ct} bài chưa trả lời`].filter(Boolean).join(', ')}`)
+  }
+  lines.push(`Cả đội: đăng ${tDang}/${tQd} · trả lời ${tTL} · còn ${tCon} bài chưa trả lời`)
+  lines.push(...(warn.length ? warn : ['🎉 Hôm qua cả đội đều đạt chỉ tiêu']))
+  return lines.slice(0, 14).join('\n')
+}
+// ---- HET homQua ----
+
 // Báo riêng Thiện khi lượt seeding lỗi (lượt chính: còn lượt bù; lượt bù: hết thử)
 async function baoLoiSeeding(slot: number, min: number, loi: string) {
   const gio = `${Math.floor(slot / 60)}h${slot % 60 ? slot % 60 : ''}`
@@ -104,10 +137,11 @@ async function baoLoiSeeding(slot: number, min: number, loi: string) {
   await zaloThuLai(Deno.env.get('ZALO_CHAT_ID') ?? '', `⚠️ [Máy chủ] Báo seeding nhóm Team lượt ${gio} lỗi: ${loi.slice(0, 150)}. ${conBu ? 'Sẽ tự thử lại sau 20 phút.' : 'Đã thử lại vẫn hỏng, nhóm chưa nhận tin lượt này.'}`).catch(() => {})
 }
 
-async function guiSeeding(thu = false) {
+async function guiSeeding(thu = false, hom_qua = false, xem = false) {
   const { day, min } = vnParts()
   if (thu) {
-    const msg = await tienDo(day, Math.floor(min / 60), false)
+    const msg = hom_qua ? await homQua(day) : await tienDo(day, Math.floor(min / 60), false)
+    if (xem) return { xem_truoc: msg }
     const r = await zalo(Deno.env.get('ZALO_CHAT_ID') ?? '', '[Thử bản máy chủ] ' + msg)
     return r.ok ? { da_gui_thu: true } : { loi: r.loi }
   }
@@ -117,7 +151,7 @@ async function guiSeeding(thu = false) {
   const key = `${day}-${slot}`
   if (!(await giuCho('seeding', key))) return { bo_qua: 'khung này đã gửi' }
   try {
-    const msg = await tienDo(day, Math.floor(slot / 60), slot === 1320)
+    const msg = slot === 540 ? await homQua(day) : await tienDo(day, Math.floor(slot / 60), slot === 1320)
     if (!msg.includes('Seeding')) throw new Error('không lấy được tiến độ')
     const to = nguoiNhan('ZALO_TEAM_ID')
     const r = await zaloThuLai(to.chat, to.tien_to + msg)
@@ -266,7 +300,7 @@ Deno.serve(async (req) => {
   const thu = b.thu === true
   if (thu && (!Deno.env.get('KT_CONG_KEY') || req.headers.get('x-thu-key') !== Deno.env.get('KT_CONG_KEY'))) return out({ loi: 'Sai mã thử' }, 403)
   try {
-    if (b.loai === 'seeding') return out(await guiSeeding(thu))
+    if (b.loai === 'seeding') return out(await guiSeeding(thu, b.hom_qua === true, thu && b.xem === true))
     if (b.loai === 'co_dong') return out(await guiCoDong(thu, b.thang === true))
   } catch (e) { return out({ loi: e instanceof Error ? e.message : String(e) }, 500) }
   return out({ loi: 'loai phải là seeding hoặc co_dong' }, 400)

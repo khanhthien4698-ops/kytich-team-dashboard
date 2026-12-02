@@ -50,13 +50,24 @@ function Copy({ text }) {
 
 // Tab Threads (Thiện 25/11): kho bài EPIX đăng tay ở trên; báo cáo tool đăng bài Kỳ Tích cũ ẩn đi
 // (chỉ ẩn giao diện, dữ liệu và bot giữ nguyên). Quản lý vẫn mở xem được ở cuối trang.
+// 02/12: 2 kho, EPIX (Châu) và Kỳ Tích (An). Nhớ kênh đã chọn trên máy; lần đầu An mở thì vào kho Kỳ Tích.
+const KENH_KEY = 'threads-kenh'
 export default function Threads({ me }) {
   const [old, setOld] = useState(false)
+  const [kenh, setKenhRaw] = useState(() => {
+    try { const v = localStorage.getItem(KENH_KEY); if (v === 'epix' || v === 'kytich') return v } catch { /* bỏ qua */ }
+    return /(^|\s)an$/i.test((me.name || '').trim()) ? 'kytich' : 'epix'
+  })
+  const setKenh = (v) => { setKenhRaw(v); try { localStorage.setItem(KENH_KEY, v) } catch { /* bỏ qua */ } }
   return (
     <>
-      <div className="page-h"><div><h1>Threads</h1><div className="sub">Kho bài EPIX đăng tay, chỉ tiêu 15 bài/ngày</div></div></div>
-      <BaiKyTich me={me} />
-      <KhoBai me={me} />
+      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? 'Kho bài Kỳ Tích An đăng tay' : 'Kho bài EPIX đăng tay, chỉ tiêu 15 bài/ngày'}</div></div></div>
+      <div className="seg" style={{ marginBottom: 12 }}>
+        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (Châu)</button>
+        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (An)</button>
+      </div>
+      <KhoBai key={kenh} me={me} kenh={kenh} />
+      {kenh === 'kytich' && <BaiKyTich me={me} />}
       {me.role === 'admin' && (
         <section className="card">
           <button className="btn ghost sm" onClick={() => setOld(!old)}>{old ? 'Ẩn báo cáo tool cũ' : 'Xem báo cáo tool đăng bài cũ'}</button>
@@ -102,7 +113,7 @@ function BaiKyTich({ me }) {
   const per = Object.entries(rows.reduce((o, r) => ({ ...o, [r.member_id]: (o[r.member_id] || 0) + 1 }), {}))
   return (
     <section className="card">
-      <div className="card-h"><h2>Bài Threads Kỳ Tích hôm nay</h2><span className="sub">Đăng xong dán link bài vào đây, có link mới được tính</span></div>
+      <div className="card-h"><h2>Bài Kỳ Tích ngoài kho</h2><span className="sub">Bài tự viết, không có trong kho: đăng xong dán link vào đây để được tính</span></div>
       <form onSubmit={save} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Dán link bài Threads Kỳ Tích" style={{ flex: '1 1 220px' }} />
         <button className="btn" disabled={busy || !link.trim()}>Ghi bài</button>

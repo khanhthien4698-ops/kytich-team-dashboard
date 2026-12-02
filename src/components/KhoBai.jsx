@@ -29,7 +29,13 @@ export function threadsLink(raw) {
 const codeOf = (link) => { const m = (link || '').match(/\/(post|share)\/([A-Za-z0-9_-]+)$/); return m ? m[1] + ':' + m[2] : null }
 const LINK_SAI = 'Link chưa đúng. Trên Threads bấm dấu ba chấm của bài, chọn Sao chép liên kết rồi dán lại'
 
-export default function KhoBai({ me }) {
+// 02/12 (SQL 027): 2 kênh dùng chung kho. 'epix' = Châu, chỉ tiêu 15/ngày; 'kytich' = An đăng tay Kỳ Tích, chưa có chỉ tiêu.
+const KENH = {
+  epix: { ten: 'Kho bài EPIX', kpi: KPI_THREADS },
+  kytich: { ten: 'Kho bài Kỳ Tích', kpi: null },
+}
+export default function KhoBai({ me, kenh = 'epix' }) {
+  const K = KENH[kenh] || KENH.epix
   const notify = useToast()
   const today = vnToday()
   const [date, setDate] = useState(today)
@@ -44,7 +50,7 @@ export default function KhoBai({ me }) {
 
   const load = useCallback(async () => {
     const [b, d, m] = await Promise.all([
-      sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh').order('ma').limit(2000),
+      sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh').eq('kenh', kenh).order('ma').limit(2000),
       sb.from('threads_kho_dang').select('ma,member_id,luc,link').limit(5000),
       sb.from('members').select('id,name'),
     ])
@@ -53,9 +59,10 @@ export default function KhoBai({ me }) {
       notify(b.error.message, true); return setBai(null)
     }
     setBai(b.data || [])
-    setDang(d.data || [])
+    const mine = new Set((b.data || []).map((x) => x.ma))
+    setDang((d.data || []).filter((x) => mine.has(x.ma)))
     setNames(Object.fromEntries((m.data || []).map((x) => [x.id, x.name])))
-  }, [notify])
+  }, [notify, kenh])
   useEffect(() => { load() }, [load])
 
   const byMa = useMemo(() => Object.fromEntries(dang.map((x) => [x.ma, x])), [dang])
@@ -128,7 +135,7 @@ export default function KhoBai({ me }) {
 
   const head = (
     <div className="card-h">
-      <h2>Kho bài EPIX</h2><span className="count">{bai ? `${Math.min(queue.length, SHOW_MAX)} bài trên bảng · kho còn ${Math.max(0, queue.length - SHOW_MAX)} bài dự trữ` : ''}</span>
+      <h2>{K.ten}</h2><span className="count">{bai ? `${Math.min(queue.length, SHOW_MAX)} bài trên bảng · kho còn ${Math.max(0, queue.length - SHOW_MAX)} bài dự trữ` : ''}</span>
     </div>
   )
   if (bai === undefined) return <section className="card">{head}<p className="empty">Đang tải...</p></section>
@@ -151,8 +158,10 @@ export default function KhoBai({ me }) {
             <button disabled={date >= today} onClick={() => setDate(addDays(date, 1))}>Hôm sau ›</button>
           </div>
         </div>
-        <div className="kho-kpi"><b>{n}</b>/{KPI} bài{n >= KPI && <span className="chip ok">Đủ chỉ tiêu</span>}</div>
-        <div className={'bar' + (n >= KPI ? ' full' : '')}><span style={{ width: Math.min(100, Math.round((n / KPI) * 100)) + '%' }} /></div>
+        {K.kpi ? <>
+        <div className="kho-kpi"><b>{n}</b>/{K.kpi} bài{n >= K.kpi && <span className="chip ok">Đủ chỉ tiêu</span>}</div>
+        <div className={'bar' + (n >= K.kpi ? ' full' : '')}><span style={{ width: Math.min(100, Math.round((n / K.kpi) * 100)) + '%' }} /></div>
+        </> : <div className="kho-kpi"><b>{n}</b> bài <span className="mini">(chưa có chỉ tiêu)</span></div>}
         {noLink > 0 && <div className="mini"><span className="chip warn">{noLink} bài chưa có link</span> chưa được tính, dán link ở mục bài đã đăng bên dưới.</div>}
         {per.length > 0 && <div className="mini">{per.map(([id, k]) => `${names[id] || '?'}: ${k} bài`).join(' · ')}</div>}
         {queue.length < LOW && <p className="kho-low"><span className="chip warn">Sắp hết bài</span> Hàng chờ còn {queue.length} bài, dưới {LOW}. Cần nạp thêm bài vào kho.</p>}
@@ -161,18 +170,32 @@ export default function KhoBai({ me }) {
       <section className="card">
         <details className="kho-hd" open={me.role !== 'admin'}>
           <summary><b>Hướng dẫn đăng</b> (đọc trước khi đăng)</summary>
-          <p><b>Chỉ tiêu: 15 bài mỗi ngày</b>, đăng bằng nick Threads của Châu.</p>
-          <ol>
-            <li>Trước bài đầu tiên, thêm vào phần giới thiệu của hồ sơ: <b>Làm ở EPIX TOEIC</b>.</li>
-            <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu.</li>
-            <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
-            <li>Bài có "Bình luận đầu": đăng bài xong thì tự bình luận câu đó ngay, kèm ảnh bình luận (nút "Tải ảnh bình luận").</li>
-            <li>Bài nào thấy không ổn thì bấm "Bỏ qua", bài đó rời bảng và bài khác trong kho tự lên thay.</li>
-            <li>Ai comment thì trả lời bằng lời của Châu. Hỏi về EPIX mà không chắc thì hỏi Thiện, đừng đoán.</li>
-            <li>Không dùng nick phụ hay nhờ nick ảo vào thích, comment bài của mình.</li>
-            <li>Được sửa chữ cho hợp giọng Châu. Không thêm chuyện chưa xảy ra (điểm thi, đã đậu...).</li>
-            <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
-          </ol>
+          {kenh === 'kytich' ? <>
+            <p><b>Đăng bằng nick Threads thật của An.</b> Chưa có chỉ tiêu, đăng đều mỗi ngày.</p>
+            <ol>
+              <li>Trước bài đầu tiên, thêm vào phần giới thiệu hồ sơ Threads: <b>Làm ở Aptis Kỳ Tích</b>.</li>
+              <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính.</li>
+              <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
+              <li>Bài có bình luận đầu: đăng xong thì tự bình luận câu đó ngay dưới bài của mình, kèm ảnh nếu có.</li>
+              <li>Ai bình luận thì trả lời bằng lời của An. Hỏi về Kỳ Tích mà không chắc thì hỏi Thiện, đừng đoán.</li>
+              <li>Không dùng nick phụ, không nhờ nick khác vào thích hay bình luận bài của mình.</li>
+              <li>Được sửa chữ cho hợp giọng của An. Giữ đoạn nói rõ An làm ở Aptis Kỳ Tích. Không thêm chuyện chưa xảy ra (điểm thi, đã thi, đã đậu...) và không nêu giá hay số lượng đề free.</li>
+              <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
+            </ol>
+          </> : <>
+            <p><b>Chỉ tiêu: 15 bài mỗi ngày</b>, đăng bằng nick Threads của Châu.</p>
+            <ol>
+              <li>Trước bài đầu tiên, thêm vào phần giới thiệu của hồ sơ: <b>Làm ở EPIX TOEIC</b>.</li>
+              <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu.</li>
+              <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
+              <li>Bài có "Bình luận đầu": đăng bài xong thì tự bình luận câu đó ngay, kèm ảnh bình luận (nút "Tải ảnh bình luận").</li>
+              <li>Bài nào thấy không ổn thì bấm "Bỏ qua", bài đó rời bảng và bài khác trong kho tự lên thay.</li>
+              <li>Ai comment thì trả lời bằng lời của Châu. Hỏi về EPIX mà không chắc thì hỏi Thiện, đừng đoán.</li>
+              <li>Không dùng nick phụ hay nhờ nick ảo vào thích, comment bài của mình.</li>
+              <li>Được sửa chữ cho hợp giọng Châu. Không thêm chuyện chưa xảy ra (điểm thi, đã đậu...).</li>
+              <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
+            </ol>
+          </>}
         </details>
       </section>
 
@@ -195,7 +218,7 @@ export default function KhoBai({ me }) {
                   <button className="btn ghost sm" onClick={() => copy(x.chu, 'bài')}>Chép bài</button>
                   {x.anh && <button className="btn ghost sm" onClick={() => download(x)}>Tải ảnh</button>}
                   {x.binh_luan_dau && <button className="btn ghost sm" onClick={() => copy(x.binh_luan_dau, x.loai === 'do-cau' ? 'đáp án' : 'bình luận')}>{x.loai === 'do-cau' ? 'Chép đáp án' : 'Chép bình luận'}</button>}
-                  {x.binh_luan_dau && x.ma.startsWith('M-') && <button className="btn ghost sm" onClick={() => download({ anh: x.ma + '-bl.jpg' })}>Tải ảnh bình luận</button>}
+                  {x.binh_luan_dau && /^(M|KT)-/.test(x.ma) && <button className="btn ghost sm" onClick={() => download({ anh: x.ma + '-bl.jpg' })}>Tải ảnh bình luận</button>}
                   <button className="btn ghost sm" style={{ marginLeft: 'auto' }} disabled={busy === x.ma} onClick={() => skip(x)}>Bỏ qua</button>
                 </div>
                 <div className="kho-done">

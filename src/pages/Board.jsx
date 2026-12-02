@@ -50,7 +50,7 @@ export default function Board({ me, onOpen }) {
   const [extra, setExtra] = useState(null)
   const [sel, setSel] = useState(null)
   const [all, setAll] = useState([])
-  const [th, setTh] = useState({}) // bài Threads EPIX có link hợp lệ hôm nay, theo người
+  const [th, setTh] = useState({ epix: {}, kt: {} }) // bài Threads có link hợp lệ hôm nay, theo kênh, theo người
 
   const load = useCallback(async () => {
     try {
@@ -66,9 +66,18 @@ export default function Board({ me, onOpen }) {
       setData({ ...d, reviewOf: Object.fromEntries(reviews.map((r) => [r.post_id, r])) })
       setExtra({ targets, freeIdeas, skipped, reports: reports.filter((r) => !r.member_id), market })
       // KPI Threads EPIX (Thiện chốt 25/11): chỉ đếm bài có link hợp lệ; chưa tính vào % ngày
-      const { data: kd } = await api.sb.from('threads_kho_dang').select('member_id,luc,link').gte('luc', addDays(today, -1) + 'T17:00:00Z')
+      // 02/12: tách kênh EPIX (Châu, x/15) và Kỳ Tích (An: bài trong kho Kỳ Tích + bài ngoài kho, trùng link tính 1)
+      const [{ data: kd }, ktKho, ktTay] = await Promise.all([
+        api.sb.from('threads_kho_dang').select('ma,member_id,luc,link').gte('luc', addDays(today, -1) + 'T17:00:00Z'),
+        api.sb.from('threads_kho_bai').select('ma').eq('kenh', 'kytich'),
+        api.sb.from('threads_kt_dang').select('member_id,luc,link').gte('luc', addDays(today, -1) + 'T17:00:00Z'),
+      ])
+      const ktMa = new Set((ktKho.data || []).map((x) => x.ma))
       const vn = (ts) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
-      setTh((kd || []).filter((x) => x.luc && vn(x.luc) === today && threadsLink(x.link)).reduce((o, x) => ({ ...o, [x.member_id]: (o[x.member_id] || 0) + 1 }), {}))
+      const homNay = (x) => x.luc && vn(x.luc) === today && threadsLink(x.link)
+      const dem = (rows) => { const seen = new Set(), o = {}; for (const x of rows) { const l = threadsLink(x.link); if (seen.has(l)) continue; seen.add(l); o[x.member_id] = (o[x.member_id] || 0) + 1 } return o }
+      const kdH = (kd || []).filter(homNay)
+      setTh({ epix: dem(kdH.filter((x) => !ktMa.has(x.ma))), kt: dem([...kdH.filter((x) => ktMa.has(x.ma)), ...(ktTay.data || []).filter(homNay)]) })
     } catch (x) { notify(x.message, true) }
   }, [start, end, today, yday, notify])
 
@@ -154,7 +163,8 @@ export default function Board({ me, onOpen }) {
                 <div className="pnum"><div className="lbl">Bài seeding</div><div className="v">{s.a}<small> / {s.b}</small></div></div>
                 <div className="pnum"><div className="lbl">Còn phải trả lời</div><div className="v">{leftOf(m)}<small> · đã trả lời {s.c}</small></div></div>
                 <div className="pnum"><div className="lbl">Điểm bot 7 ngày</div><div className="v">{a ? '★ ' + a.toFixed(1).replace('.', ',') : '—'}</div></div>
-                {(/châu/i.test(m.name) || th[m.id] > 0) && <div className={'pnum th' + ((th[m.id] || 0) >= KPI_THREADS ? ' full' : '')}><div className="lbl">Bài Threads</div><div className="v">{th[m.id] || 0}<small> / {KPI_THREADS}</small></div></div>}
+                {(/châu/i.test(m.name) || th.epix[m.id] > 0) && <div className={'pnum th' + ((th.epix[m.id] || 0) >= KPI_THREADS ? ' full' : '')}><div className="lbl">Threads EPIX</div><div className="v">{th.epix[m.id] || 0}<small> / {KPI_THREADS}</small></div></div>}
+                {(/(^|\s)an$/i.test(m.name.trim()) || th.kt[m.id] > 0) && <div className="pnum th"><div className="lbl">Threads Kỳ Tích</div><div className="v">{th.kt[m.id] || 0}<small> bài</small></div></div>}
               </div>
               <div className="pfoot">
                 <span>7 ngày</span>

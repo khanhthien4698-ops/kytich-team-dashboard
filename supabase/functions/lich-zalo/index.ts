@@ -12,7 +12,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "lich-zalo" → dán file này → TẮT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const V = 'lich-zalo 2026-12-02b'
+const V = 'lich-zalo 2026-12-02c'
 const URL = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const KT_URL = 'https://bacoamhbatqpxatrrflz.supabase.co'
@@ -74,20 +74,27 @@ function threadsLink(raw: string | null) {
   return x ? `https://www.threads.com/share/${x[1]}` : null
 }
 async function threadsDang(day: string) {
+  // 02/12 (SQL 027): kho có 2 kênh. EPIX = bài kho kênh epix; Kỳ Tích = bài kho kênh kytich + bài ngoài kho (threads_kt_dang).
   const tu = addDays(day, -7) + 'T17:00:00Z'
-  const rows = (await sb.from('threads_kho_dang').select('member_id,luc,link').gte('luc', tu)).data ?? []
+  const [kho, ktKho, tay] = await Promise.all([
+    sb.from('threads_kho_dang').select('ma,member_id,luc,link').gte('luc', tu),
+    sb.from('threads_kho_bai').select('ma').eq('kenh', 'kytich'),
+    sb.from('threads_kt_dang').select('member_id,luc,link').gte('luc', tu),
+  ])
+  const ktMa = new Set((ktKho.data ?? []).map((x: any) => x.ma))
   const vn = (ts: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
-  const ai = new Set(rows.map((x: any) => x.member_id)), dem: Record<string, number> = {}, seen = new Set<string>()
-  for (const x of rows as any[]) {
-    const l = threadsLink(x.link)
-    if (!l || !x.luc || vn(x.luc) !== day || seen.has(l)) continue
-    seen.add(l); dem[x.member_id] = (dem[x.member_id] || 0) + 1
+  const rows = (kho.data ?? []) as any[]
+  const epix = rows.filter((x) => !ktMa.has(x.ma)), kt = [...rows.filter((x) => ktMa.has(x.ma)), ...((tay.data ?? []) as any[])]
+  const dem = (list: any[]) => {
+    const d: Record<string, number> = {}, seen = new Set<string>()
+    for (const x of list) {
+      const l = threadsLink(x.link)
+      if (!l || !x.luc || vn(x.luc) !== day || seen.has(l)) continue
+      seen.add(l); d[x.member_id] = (d[x.member_id] || 0) + 1
+    }
+    return d
   }
-  // Bài Threads Kỳ Tích (An đăng tay, SQL 026): chưa có chỉ tiêu nên chỉ đếm số bài. Bảng chưa có thì bỏ qua.
-  const kt = (await sb.from('threads_kt_dang').select('member_id,luc,link').gte('luc', tu)).data ?? []
-  const aiKT = new Set(kt.map((x: any) => x.member_id)), demKT: Record<string, number> = {}
-  for (const x of kt as any[]) if (x.luc && vn(x.luc) === day) demKT[x.member_id] = (demKT[x.member_id] || 0) + 1
-  return { ai, dem, aiKT, demKT }
+  return { ai: new Set(epix.map((x) => x.member_id)), dem: dem(epix), aiKT: new Set(kt.map((x) => x.member_id)), demKT: dem(kt) }
 }
 type ThDang = { ai: Set<string>; dem: Record<string, number>; aiKT: Set<string>; demKT: Record<string, number> }
 const thDangChu = (t: ThDang, id: string) =>

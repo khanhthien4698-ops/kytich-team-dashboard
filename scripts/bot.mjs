@@ -29,7 +29,7 @@
 //   node scripts/bot.mjs chia-lai [--apply] [--deu]  # chia lại bài cần trả lời chưa ai nhận theo tỉ lệ ở tab Cài đặt (ô cmt/ngày); không --apply = chỉ xem
 //   node scripts/bot.mjs tien-do [--chot]  # in tin tiến độ seeding hôm nay của từng người (cho Telegram 10h/16h/21h); --chot thêm dòng chốt ngày
 //   node scripts/bot.mjs threads-day [--date YYYY-MM-DD] [--dir PATH]  # đẩy báo cáo đăng Threads (file bao-cao/<ngày>.json) lên mục Threads; mặc định hôm nay + hôm qua, file không đổi thì bỏ qua; xoá bình luận người xem ở các ngày cũ hơn 7 ngày
-//   node scripts/bot.mjs threads-kho [--file PATH] [--dry]  # nạp kho bài Threads EPIX (kho-bai.json + thư mục ảnh cạnh nó) lên tab Threads; upsert theo "ma", chạy lại an toàn, không đụng trạng thái "đã đăng"; ảnh đã có cùng dung lượng thì bỏ qua
+//   node scripts/bot.mjs threads-kho [--kenh kytich] [--file PATH] [--dry]  # nạp kho bài Threads EPIX (mặc định) hoặc Kỳ Tích của An (--kenh kytich, mã bài phải bắt đầu KT-) (kho-bai.json + thư mục ảnh cạnh nó) lên tab Threads; upsert theo "ma", chạy lại an toàn, không đụng trạng thái "đã đăng"; ảnh đã có cùng dung lượng thì bỏ qua
 //   node scripts/bot.mjs epix-kpi --json '[{"d":"2026-11-26","truy_cap":187,"user_moi":5}]'  # ghi số web EPIX theo ngày (khối KPI EPIX ở Cả đội); upsert theo ngày, chạy lại an toàn
 //   node scripts/bot.mjs muse-loi [--all] | --giao ID[,ID] | --xong ID | --bo ID [--note "..."]  # hàng chờ báo lỗi web Muse ghi (bảng muse_bao_loi): mặc định in JSON các lỗi 'moi'; --giao khi đã giao phiên 01
 //   Bàn việc chỉ Thiện và bot đọc/ghi được (RLS). Dữ liệu có số tài chính: không in ra log chung, không đưa lên git.
@@ -183,7 +183,12 @@ async function main() {
 
   if (cmd === 'threads-kho') {
     // Chỉ đọc file kho bài, không sửa gì trong thư mục đó. Trạng thái đã đăng nằm ở bảng khác nên upsert không làm mất.
-    const file = a.file || env.THREADS_KHO_FILE || join(homedir(), 'My Drive', 'Bai Threads - EPIX', 'Kho bai Chau', 'kho-bai.json')
+    // 02/12 (SQL 027): 2 kênh. kytich = kho bài Kỳ Tích An đăng tay, mã bài bắt buộc KT- để không đè bài EPIX.
+    const kenh = a.kenh || 'epix'
+    if (!['epix', 'kytich'].includes(kenh)) die('--kenh chỉ nhận epix hoặc kytich')
+    const file = a.file || (kenh === 'kytich'
+      ? join(homedir(), 'My Drive', 'Bai Threads - Ky Tich', 'An dang tay', 'Kho bai An', 'kho-bai.json')
+      : env.THREADS_KHO_FILE || join(homedir(), 'My Drive', 'Bai Threads - EPIX', 'Kho bai Chau', 'kho-bai.json'))
     if (!existsSync(file)) die('Không thấy file ' + file)
     let list
     try { list = JSON.parse(readFileSync(file, 'utf8')) } catch (x) { die('File lỗi JSON: ' + x.message) }
@@ -194,6 +199,7 @@ async function main() {
     for (const [i, x] of list.entries()) {
       const where = `bài ${i + 1}${x?.ma ? ' (' + x.ma + ')' : ''}`
       if (!x || !MA.test(x.ma || '')) { bad.push(where + ': mã sai'); continue }
+      if ((kenh === 'kytich') !== /^KT-/.test(x.ma)) { bad.push(where + (kenh === 'kytich' ? ': bài Kỳ Tích phải có mã bắt đầu KT-' : ': mã KT- là bài Kỳ Tích, nạp bằng --kenh kytich')); continue }
       if (!String(x.chu || '').trim()) { bad.push(where + ': thiếu chữ bài'); continue }
       if (x.ngay_goi_y && !/^\d{4}-\d{2}-\d{2}$/.test(x.ngay_goi_y)) { bad.push(where + ': ngay_goi_y sai dạng'); continue }
       let anh = null
@@ -213,7 +219,7 @@ async function main() {
         if (!/\.jpe?g$/i.test(rel) || rel.includes('..') || rel.startsWith('/') || !existsSync(abs)) { bad.push(where + ': ảnh bình luận sai'); continue }
         imgs.push({ abs, anh: `${x.ma}-bl.jpg`, ext: 'jpg', size: statSync(abs).size })
       }
-      rows.push({ ma: x.ma, ngay_goi_y: x.ngay_goi_y || null, stt: Number.isInteger(x.stt) ? x.stt : null, loai: x.loai || null,
+      rows.push({ kenh, ma: x.ma, ngay_goi_y: x.ngay_goi_y || null, stt: Number.isInteger(x.stt) ? x.stt : null, loai: x.loai || null,
         chu: String(x.chu).trim(), binh_luan_dau: x.binh_luan_dau ? String(x.binh_luan_dau).trim() : null, anh, cap_nhat: new Date().toISOString() })
     }
     if (bad.length) { console.log('Bỏ qua ' + bad.length + ' bài lỗi:\n  ' + bad.join('\n  ')) }
@@ -237,9 +243,9 @@ async function main() {
     for (let i = 0; i < rows.length; i += 200) await q(sb.from('threads_kho_bai').upsert(rows.slice(i, i + 200), { onConflict: 'ma' }))
     const posted = await q(sb.from('threads_kho_dang').select('ma'))
     const done = new Set(posted.map((x) => x.ma))
-    const all = await q(sb.from('threads_kho_bai').select('ma'))
+    const all = await q(sb.from('threads_kho_bai').select('ma').eq('kenh', kenh))
     const left = all.filter((x) => !done.has(x.ma)).length
-    console.log(`OK: ${rows.length} bài (thêm mới hoặc cập nhật), tải ${up} ảnh mới. Hàng chờ còn ${left} bài${left < 30 ? ' (dưới 30, nên nạp thêm)' : ''}.`)
+    console.log(`OK kho ${kenh === 'kytich' ? 'Kỳ Tích' : 'EPIX'}: ${rows.length} bài (thêm mới hoặc cập nhật), tải ${up} ảnh mới. Hàng chờ còn ${left} bài${left < 30 ? ' (dưới 30, nên nạp thêm)' : ''}.`)
     return
   }
 

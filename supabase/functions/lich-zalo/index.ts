@@ -12,7 +12,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "lich-zalo" → dán file này → TẮT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const V = 'lich-zalo 2026-11-30'
+const V = 'lich-zalo 2026-12-02'
 const URL = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const KT_URL = 'https://bacoamhbatqpxatrrflz.supabase.co'
@@ -62,6 +62,34 @@ async function giuCho(loai: string, slot: string) {
 const ghi = (loai: string, slot: string, trang_thai: string, ghi_chu?: string) =>
   sb.from('lich_zalo_gui').upsert({ loai, slot, trang_thai, ghi_chu: ghi_chu?.slice(0, 500) ?? null, luc: new Date().toISOString() }, { onConflict: 'loai,slot' })
 
+// ---- BAT DAU threadsDang ----
+// Bài Threads EPIX đã đăng (kho bài tab Threads, bảng threads_kho_dang): chỉ tính bài có link hợp lệ, trùng link tính 1 (Thiện chốt 25/11).
+// Chỉ hiện cho người có đăng kho trong 7 ngày qua (hiện là Châu). Chỉ tiêu 15/ngày như KPI_THREADS ở KhoBai.jsx.
+// Bài Threads Kỳ Tích của An: chưa có chỗ dán link trên dashboard nên chưa đếm được (02/12).
+const KPI_THREADS = 15
+function threadsLink(raw: string | null) {
+  const t = String(raw || '').trim()
+  const m = t.match(/threads\.(?:com|net)\/@([A-Za-z0-9._]{1,40})\/post\/([A-Za-z0-9_-]{5,40})(?![A-Za-z0-9_-])/i)
+  if (m) return `https://www.threads.com/@${m[1]}/post/${m[2]}`
+  const x = t.match(/threads\.(?:com|net)\/share\/([A-Za-z0-9_-]{5,40})(?![A-Za-z0-9_-])/i)
+  return x ? `https://www.threads.com/share/${x[1]}` : null
+}
+async function threadsDang(day: string) {
+  const tu = addDays(day, -7) + 'T17:00:00Z'
+  const rows = (await sb.from('threads_kho_dang').select('member_id,luc,link').gte('luc', tu)).data ?? []
+  const vn = (ts: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
+  const ai = new Set(rows.map((x: any) => x.member_id)), dem: Record<string, number> = {}, seen = new Set<string>()
+  for (const x of rows as any[]) {
+    const l = threadsLink(x.link)
+    if (!l || !x.luc || vn(x.luc) !== day || seen.has(l)) continue
+    seen.add(l); dem[x.member_id] = (dem[x.member_id] || 0) + 1
+  }
+  return { ai, dem }
+}
+const thDangChu = (t: { ai: Set<string>; dem: Record<string, number> }, id: string) =>
+  t.ai.has(id) ? ` · Threads EPIX đăng ${t.dem[id] || 0}/${KPI_THREADS}` : ''
+// ---- HET threadsDang ----
+
 // ---------------- Seeding: y lệnh bot.mjs tien-do ----------------
 const SEED_GROUPS = ['Key Aptis miễn phí - update liên tục', 'Hội review đề Aptis có tâm'], SEED_FROM = '2026-11-05'
 async function tienDo(today: string, hour: number, chot: boolean) {
@@ -75,7 +103,8 @@ async function tienDo(today: string, hour: number, chot: boolean) {
   const thDone = (await sb.from('threads_seed_done').select('link,member_id').eq('ngay', today)).data ?? []
   const thDoneLinks = new Set(thDone.map((x) => x.link))
   const lines = [`📊 Seeding ${hour}h · ${ddmm(today)}`], warn: string[] = [], du: string[] = [], thieu: string[] = []
-  let conDang = 0, conTL = 0
+  let conDang = 0, conTL = 0, thTong = 0, thQd = 0
+  const tdg = await threadsDang(today)
   for (const m of staff) {
     const mine = posts.filter((p) => p.member_id === m.id)
     const dang = mine.filter((p) => p.kind === 'post').length, tl = mine.filter((p) => p.kind === 'comment').length
@@ -85,13 +114,14 @@ async function tienDo(today: string, hour: number, chot: boolean) {
     const ok = cd === 0 && ct === 0
     const thMine = thSeed.filter((x: { giao?: string }) => x.giao === m.id), thOk = thMine.filter((x: { link: string }) => thDoneLinks.has(x.link)).length
     const thOwn = thMine.filter((x: { nv?: string }) => x.nv), thOwnOk = thOwn.filter((x: { link: string }) => thDoneLinks.has(x.link)).length
-    const th = thMine.length ? ` · Threads ${thOk}/${thMine.length}${thOwn.length ? ` (bài mình ${thOwnOk}/${thOwn.length})` : ''}` : ''
+    const th = (thMine.length ? ` · cmt Threads ${thOk}/${thMine.length}${thOwn.length ? ` (bài mình ${thOwnOk}/${thOwn.length})` : ''}` : '') + thDangChu(tdg, m.id)
+    if (tdg.ai.has(m.id)) { thTong += tdg.dem[m.id] || 0; thQd += KPI_THREADS }
     lines.push(`${ok ? '✅ ' : ''}${m.name}: đăng ${dang}/${qd}${cd ? ` (còn ${cd})` : ''} · đã trả lời ${tl}${ct ? `, còn ${ct} bài chưa trả lời` : ', hết bài cần trả lời'}${th}`)
     if (!dang && !tl) warn.push(`⚠️ ${m.name} chưa làm bài nào hôm nay`)
     if (ok) du.push(m.name); else thieu.push(`${m.name} còn ${[cd && cd + ' bài đăng', ct && ct + ' bài trả lời'].filter(Boolean).join(', ')}`)
   }
   const chuaGiao = open.filter((t) => t.status === 'new' && !t.assigned_to).length
-  lines.push(`Cả đội: còn ${conDang} bài đăng · ${conTL} bài trả lời${chuaGiao ? ` · ${chuaGiao} bài chưa giao ai` : ''}`)
+  lines.push(`Cả đội: còn ${conDang} bài đăng · ${conTL} bài trả lời${chuaGiao ? ` · ${chuaGiao} bài chưa giao ai` : ''}${thQd ? ` · Threads EPIX đăng ${thTong}/${thQd}` : ''}`)
   lines.push(...warn)
   if (chot) lines.push(`Chốt ngày: ${du.length ? 'đủ chỉ tiêu: ' + du.join(', ') : 'chưa ai đủ chỉ tiêu'}${thieu.length ? '. Thiếu: ' + thieu.join('; ') : ''}`)
   return lines.slice(0, 8).join('\n')
@@ -111,7 +141,8 @@ async function homQua(today: string) {
   const thSeed = [...(thRow?.data?.seeding || []), ...(thRow?.data?.bai || []).filter((x: any) => x.nv && x.link)]
   const thDoneLinks = new Set(((await sb.from('threads_seed_done').select('link').eq('ngay', qua)).data ?? []).map((x: any) => x.link))
   const lines = [`📊 Seeding hôm qua ${ddmm(qua)} (báo 9h ${ddmm(today)})`], warn: string[] = []
-  let tDang = 0, tQd = 0, tTL = 0, tCon = 0
+  let tDang = 0, tQd = 0, tTL = 0, tCon = 0, thTong = 0, thQd = 0
+  const tdg = await threadsDang(qua)
   for (const m of staff) {
     const mine = posts.filter((p: any) => p.member_id === m.id)
     const dang = mine.filter((p: any) => p.kind === 'post').length, tl = mine.filter((p: any) => p.kind === 'comment').length
@@ -119,12 +150,13 @@ async function homQua(today: string) {
     const ct = open.filter((t: any) => (t.status === 'new' && t.assigned_to === m.id) || (t.status === 'taken' && t.taken_by === m.id)).length
     tDang += dang; tQd += qd; tTL += tl; tCon += ct
     const thMine = thSeed.filter((x: any) => x.giao === m.id), thOk = thMine.filter((x: any) => thDoneLinks.has(x.link)).length
-    const th = thMine.length ? ` · Threads ${thOk}/${thMine.length}` : ''
+    const th = (thMine.length ? ` · cmt Threads ${thOk}/${thMine.length}` : '') + thDangChu(tdg, m.id)
+    if (tdg.ai.has(m.id)) { thTong += tdg.dem[m.id] || 0; thQd += KPI_THREADS }
     const ok = dang >= qd && ct === 0
     lines.push(`${ok ? '✅ ' : ''}${m.name}: đăng ${dang}/${qd} · trả lời ${tl}${ct ? ` · còn ${ct} bài chưa trả lời` : ' · hết bài cần trả lời'}${th}`)
     if (!ok) warn.push(`⚠️ ${m.name} hôm qua chưa đạt: ${[dang < qd && `thiếu ${qd - dang} bài đăng`, ct && `còn ${ct} bài chưa trả lời`].filter(Boolean).join(', ')}`)
   }
-  lines.push(`Cả đội: đăng ${tDang}/${tQd} · trả lời ${tTL} · còn ${tCon} bài chưa trả lời`)
+  lines.push(`Cả đội: đăng ${tDang}/${tQd} · trả lời ${tTL} · còn ${tCon} bài chưa trả lời${thQd ? ` · Threads EPIX đăng ${thTong}/${thQd}` : ''}`)
   lines.push(...(warn.length ? warn : ['🎉 Hôm qua cả đội đều đạt chỉ tiêu']))
   return lines.slice(0, 14).join('\n')
 }

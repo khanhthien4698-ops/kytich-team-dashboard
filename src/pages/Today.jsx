@@ -22,7 +22,8 @@ export function detectLink(url, groups) {
 const scrollToId = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 // Chỉ đăng bài seeding ở 2 group này (Thiện chốt 06/11)
-export const POST_GROUPS = ['Key Aptis miễn phí - update liên tục', 'Hội review đề Aptis có tâm']
+// 02/12 Thiện chốt: team chỉ seeding (đăng bài + trả lời bài) ở group Hội review đề; bỏ group Key Aptis miễn phí
+export const POST_GROUPS = ['Hội review đề Aptis có tâm']
 const GROUP_SHORT = { 'Key Aptis miễn phí - update liên tục': 'Key Aptis miễn phí', 'Hội review đề Aptis có tâm': 'Hội review đề (group mình)' }
 const vnDate = (ts) => ts && new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
 // Bài cần trả lời: chỉ ở 2 group được seeding, cộng dồn từ 05/11 trở đi (bài cũ hơn ẩn khỏi danh sách) — Thiện chốt 06/11
@@ -364,7 +365,7 @@ function Seeding({ tab, setTab, seenAt, who, me, readOnly, targets, pool, teamPo
 
   return (
     <section className="card zone" id="seeding">
-      <div className="card-h"><h2>Việc cần seeding</h2><span className="sub">Chỉ seeding ở Key Aptis miễn phí và Hội review đề Aptis có tâm</span></div>
+      <div className="card-h"><h2>Việc cần seeding</h2><span className="sub">Chỉ seeding ở group Hội review đề Aptis có tâm</span></div>
       <div className="seg">
         <button className={tab === 'comment' ? 'on' : ''} onClick={() => setTab('comment')}>Bài cần trả lời {myOpen > 0 && <span className="count">{myOpen}</span>}</button>
         <button className={tab === 'post' ? 'on' : ''} onClick={() => setTab('post')}>Ý tưởng seeding <span className="count">{pool.free.length}</span></button>
@@ -574,7 +575,7 @@ function SeedForm({ textOnly, groups, onSave, onCancel }) {
     if (!/^https?:\/\/\S+$/i.test(u)) return notify('Dán link seeding, bắt đầu bằng https://', true)
     let g = null
     if (groups) {
-      if (det?.group && !POST_GROUPS.includes(det.group.name)) return notify('Chỉ seeding ở Key Aptis miễn phí hoặc Hội review đề Aptis có tâm.', true)
+      if (det?.group && !POST_GROUPS.includes(det.group.name)) return notify('Chỉ seeding ở group Hội review đề Aptis có tâm.', true)
       g = det?.group || allowed.find((x) => x.id === gid)
       if (!g) return notify('Chọn group bạn đã seeding.', true)
     }

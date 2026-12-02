@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { sb, listMembers, getThreadsSeeding } from '../lib/api.js'
 import { vnToday, addDays, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
-import KhoBai from '../components/KhoBai.jsx'
+import KhoBai, { threadsLink } from '../components/KhoBai.jsx'
 
 // Mục Threads (cả team xem, chỉ bot ghi): báo cáo của tool đăng bài Threads trên máy Thiện.
 // Bot đẩy file bao-cao/<ngày>.json lên bảng threads_reports sau mỗi lượt 15 phút (scripts/bot.mjs threads-day).
@@ -55,6 +55,7 @@ export default function Threads({ me }) {
   return (
     <>
       <div className="page-h"><div><h1>Threads</h1><div className="sub">Kho bài EPIX đăng tay, chỉ tiêu 15 bài/ngày</div></div></div>
+      <BaiKyTich me={me} />
       <KhoBai me={me} />
       {me.role === 'admin' && (
         <section className="card">
@@ -63,6 +64,61 @@ export default function Threads({ me }) {
       )}
       {old && me.role === 'admin' && <OldReport />}
     </>
+  )
+}
+
+// Bài Threads Kỳ Tích đăng tay (An, 02/12, SQL 026): không có kho, chỉ dán link để đếm vào báo seeding. Chưa có chỉ tiêu.
+const LINK_SAI_KT = 'Link chưa đúng. Trên Threads bấm dấu ba chấm của bài, chọn Sao chép liên kết rồi dán lại'
+function BaiKyTich({ me }) {
+  const notify = useToast()
+  const today = vnToday()
+  const [rows, setRows] = useState(null)
+  const [names, setNames] = useState({})
+  const [link, setLink] = useState('')
+  const [busy, setBusy] = useState(false)
+  const load = async () => {
+    const { data, error } = await sb.from('threads_kt_dang').select('id,member_id,luc,link').gte('luc', addDays(today, -1) + 'T17:00:00Z').order('luc', { ascending: false })
+    if (error) return setRows(/threads_kt_dang/.test(error.message) ? 'chua_co' : [])
+    setRows(data || [])
+  }
+  useEffect(() => { load(); listMembers().then((ms) => setNames(Object.fromEntries(ms.map((m) => [m.id, m.name])))).catch(() => {}) }, [])
+  if (rows === null || rows === 'chua_co') return null
+  const save = async (e) => {
+    e.preventDefault()
+    const l = threadsLink(link)
+    if (!l) return notify(LINK_SAI_KT, true)
+    setBusy(true)
+    const { error } = await sb.from('threads_kt_dang').insert({ member_id: me.id, link: l })
+    setBusy(false)
+    if (error) return notify(/duplicate|unique/i.test(error.message) ? 'Link này đã ghi rồi' : /check constraint/i.test(error.message) ? LINK_SAI_KT : error.message, true)
+    setLink(''); notify('Đã ghi bài Threads Kỳ Tích'); load()
+  }
+  const del = async (r) => {
+    const { error } = await sb.from('threads_kt_dang').delete().eq('id', r.id)
+    if (error) return notify(error.message, true)
+    notify('Đã xoá link ghi nhầm'); load()
+  }
+  const mine = rows.filter((r) => r.member_id === me.id).length
+  const per = Object.entries(rows.reduce((o, r) => ({ ...o, [r.member_id]: (o[r.member_id] || 0) + 1 }), {}))
+  return (
+    <section className="card">
+      <div className="card-h"><h2>Bài Threads Kỳ Tích hôm nay</h2><span className="sub">Đăng xong dán link bài vào đây, có link mới được tính</span></div>
+      <form onSubmit={save} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="Dán link bài Threads Kỳ Tích" style={{ flex: '1 1 220px' }} />
+        <button className="btn" disabled={busy || !link.trim()}>Ghi bài</button>
+      </form>
+      <div className="mini">Hôm nay bạn đã ghi <b>{mine}</b> bài{per.length > 0 && ' · ' + per.map(([id, k]) => `${names[id] || '?'}: ${k}`).join(' · ')}</div>
+      {rows.length > 0 && (
+        <ul className="mini" style={{ margin: '8px 0 0', paddingLeft: 18 }}>
+          {rows.map((r) => (
+            <li key={r.id}>
+              {timeVN(r.luc)} · {names[r.member_id] || '?'} · <a href={r.link} target="_blank" rel="noreferrer">Mở bài ↗</a>
+              {(r.member_id === me.id || me.role === 'admin') && <> · <button type="button" className="btn ghost sm" onClick={() => del(r)}>Xoá</button></>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

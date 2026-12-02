@@ -12,7 +12,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "lich-zalo" → dán file này → TẮT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const V = 'lich-zalo 2026-12-02'
+const V = 'lich-zalo 2026-12-02b'
 const URL = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const KT_URL = 'https://bacoamhbatqpxatrrflz.supabase.co'
@@ -65,7 +65,6 @@ const ghi = (loai: string, slot: string, trang_thai: string, ghi_chu?: string) =
 // ---- BAT DAU threadsDang ----
 // Bài Threads EPIX đã đăng (kho bài tab Threads, bảng threads_kho_dang): chỉ tính bài có link hợp lệ, trùng link tính 1 (Thiện chốt 25/11).
 // Chỉ hiện cho người có đăng kho trong 7 ngày qua (hiện là Châu). Chỉ tiêu 15/ngày như KPI_THREADS ở KhoBai.jsx.
-// Bài Threads Kỳ Tích của An: chưa có chỗ dán link trên dashboard nên chưa đếm được (02/12).
 const KPI_THREADS = 15
 function threadsLink(raw: string | null) {
   const t = String(raw || '').trim()
@@ -84,10 +83,16 @@ async function threadsDang(day: string) {
     if (!l || !x.luc || vn(x.luc) !== day || seen.has(l)) continue
     seen.add(l); dem[x.member_id] = (dem[x.member_id] || 0) + 1
   }
-  return { ai, dem }
+  // Bài Threads Kỳ Tích (An đăng tay, SQL 026): chưa có chỉ tiêu nên chỉ đếm số bài. Bảng chưa có thì bỏ qua.
+  const kt = (await sb.from('threads_kt_dang').select('member_id,luc,link').gte('luc', tu)).data ?? []
+  const aiKT = new Set(kt.map((x: any) => x.member_id)), demKT: Record<string, number> = {}
+  for (const x of kt as any[]) if (x.luc && vn(x.luc) === day) demKT[x.member_id] = (demKT[x.member_id] || 0) + 1
+  return { ai, dem, aiKT, demKT }
 }
-const thDangChu = (t: { ai: Set<string>; dem: Record<string, number> }, id: string) =>
-  t.ai.has(id) ? ` · Threads EPIX đăng ${t.dem[id] || 0}/${KPI_THREADS}` : ''
+type ThDang = { ai: Set<string>; dem: Record<string, number>; aiKT: Set<string>; demKT: Record<string, number> }
+const thDangChu = (t: ThDang, id: string) =>
+  (t.ai.has(id) ? ` · Threads EPIX đăng ${t.dem[id] || 0}/${KPI_THREADS}` : '') + (t.aiKT.has(id) ? ` · Threads Kỳ Tích đăng ${t.demKT[id] || 0}` : '')
+const thKTTong = (t: ThDang) => Object.values(t.demKT).reduce((a, b) => a + b, 0)
 // ---- HET threadsDang ----
 
 // ---------------- Seeding: y lệnh bot.mjs tien-do ----------------
@@ -121,7 +126,7 @@ async function tienDo(today: string, hour: number, chot: boolean) {
     if (ok) du.push(m.name); else thieu.push(`${m.name} còn ${[cd && cd + ' bài đăng', ct && ct + ' bài trả lời'].filter(Boolean).join(', ')}`)
   }
   const chuaGiao = open.filter((t) => t.status === 'new' && !t.assigned_to).length
-  lines.push(`Cả đội: còn ${conDang} bài đăng · ${conTL} bài trả lời${chuaGiao ? ` · ${chuaGiao} bài chưa giao ai` : ''}${thQd ? ` · Threads EPIX đăng ${thTong}/${thQd}` : ''}`)
+  lines.push(`Cả đội: còn ${conDang} bài đăng · ${conTL} bài trả lời${chuaGiao ? ` · ${chuaGiao} bài chưa giao ai` : ''}${thQd ? ` · Threads EPIX đăng ${thTong}/${thQd}` : ''}${tdg.aiKT.size ? ` · Threads Kỳ Tích đăng ${thKTTong(tdg)}` : ''}`)
   lines.push(...warn)
   if (chot) lines.push(`Chốt ngày: ${du.length ? 'đủ chỉ tiêu: ' + du.join(', ') : 'chưa ai đủ chỉ tiêu'}${thieu.length ? '. Thiếu: ' + thieu.join('; ') : ''}`)
   return lines.slice(0, 8).join('\n')
@@ -156,7 +161,7 @@ async function homQua(today: string) {
     lines.push(`${ok ? '✅ ' : ''}${m.name}: đăng ${dang}/${qd} · trả lời ${tl}${ct ? ` · còn ${ct} bài chưa trả lời` : ' · hết bài cần trả lời'}${th}`)
     if (!ok) warn.push(`⚠️ ${m.name} hôm qua chưa đạt: ${[dang < qd && `thiếu ${qd - dang} bài đăng`, ct && `còn ${ct} bài chưa trả lời`].filter(Boolean).join(', ')}`)
   }
-  lines.push(`Cả đội: đăng ${tDang}/${tQd} · trả lời ${tTL} · còn ${tCon} bài chưa trả lời${thQd ? ` · Threads EPIX đăng ${thTong}/${thQd}` : ''}`)
+  lines.push(`Cả đội: đăng ${tDang}/${tQd} · trả lời ${tTL} · còn ${tCon} bài chưa trả lời${thQd ? ` · Threads EPIX đăng ${thTong}/${thQd}` : ''}${tdg.aiKT.size ? ` · Threads Kỳ Tích đăng ${thKTTong(tdg)}` : ''}`)
   lines.push(...(warn.length ? warn : ['🎉 Hôm qua cả đội đều đạt chỉ tiêu']))
   return lines.slice(0, 14).join('\n')
 }

@@ -156,7 +156,8 @@ async function main() {
 
   const q = async (p) => { const { data, error } = await p; if (error) die(error.message); return data }
   const members = await q(sb.from('members').select('*').order('sort_order'))
-  const SEED_GROUPS = ['Key Aptis miễn phí - update liên tục', 'Hội review đề Aptis có tâm'], SEED_FROM = '2026-11-05'
+  // 02/12 Thiện chốt: chỉ seeding ở group Hội review đề; group Key Aptis miễn phí không lấy bài cần trả lời nữa (vẫn đọc cho review đề, lắng nghe)
+  const SEED_GROUPS = ['Hội review đề Aptis có tâm'], SEED_FROM = '2026-11-05'
   // Người nhận bài cần trả lời: nhân viên đang làm, có tỉ lệ > 0, không tính tài khoản mẫu "Thành viên N".
   // load = số bài đang mở của từng người: bài mới đang giao cho họ + bài họ đã nhận nhưng chưa xong
   const openLoad = async () => {
@@ -490,8 +491,9 @@ async function main() {
       d.forEach((x) => { const id = postId(x.url); if (id) have.add(id) })
       if (d.length < 1000) break
     }
-    let dup = 0
+    let dup = 0, ngoai = 0
     const rows = items.flatMap((t) => {
+      if (!SEED_GROUPS.some((g) => g.toLowerCase() === String(t.group || '').toLowerCase())) { ngoai++; return [] }
       if (!/^https?:\/\//i.test(t.url || '')) die('Mỗi cơ hội cần "url" bắt đầu bằng https://')
       if (!t.question) die('Mỗi cơ hội cần "question" (nội dung bài nguyên văn, đã che thông tin cá nhân)')
       const url = norm(t.url), id = postId(url)
@@ -503,7 +505,7 @@ async function main() {
     // Bài đã có (trùng url) thì giữ nguyên, không reset trạng thái người đã nhận
     const added = rows.length ? await q(sb.from('seed_targets').upsert(rows, { onConflict: 'url', ignoreDuplicates: true }).select('id')) : []
     dup += rows.length - added.length
-    console.log(`OK: thêm ${added.length} cơ hội mới (${dup} bài đã có, bỏ qua).`)
+    console.log(`OK: thêm ${added.length} cơ hội mới (${dup} bài đã có, bỏ qua${ngoai ? `; ${ngoai} bài ngoài group seeding, bỏ` : ''}).`)
   } else if (cmd === 'kho-fill') {
     // Kho ý tưởng chung (Thiện chốt 06/11): nạp HẾT câu trong kho hỏi đáp chưa có trên dashboard; web luôn hiện 30 câu
     // chưa ai lấy và chưa bị bỏ qua. Còn ít hơn --min (mặc định 60) câu trống thì nạp lại câu cũ dùng lâu nhất.

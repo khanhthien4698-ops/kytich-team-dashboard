@@ -167,7 +167,7 @@ export default function Board({ me, onOpen }) {
                 <div className="pnum"><div className="lbl">Còn phải trả lời</div><div className="v">{leftOf(m)}<small> · đã trả lời {s.c}</small></div></div>
                 <div className="pnum"><div className="lbl">Điểm bot 7 ngày</div><div className="v">{a ? '★ ' + a.toFixed(1).replace('.', ',') : '—'}</div></div>
                 {(/châu/i.test(m.name) || th.epix[m.id] > 0) && <div className={'pnum th' + ((th.epix[m.id] || 0) >= KPI_THREADS ? ' full' : '')}><div className="lbl">Threads EPIX</div><div className="v">{th.epix[m.id] || 0}<small> / {KPI_THREADS}</small></div></div>}
-                {(/(^|\s)an$/i.test(m.name.trim()) || th.kt[m.id] > 0) && <div className="pnum th"><div className="lbl">Threads Kỳ Tích</div><div className="v">{th.kt[m.id] || 0}<small> bài</small></div></div>}
+                {(/(^|\s)(an|quyên)$/i.test(m.name.trim()) || th.kt[m.id] > 0) && <div className={'pnum th' + ((th.kt[m.id] || 0) >= KPI_THREADS ? ' full' : '')}><div className="lbl">Threads Kỳ Tích</div><div className="v">{th.kt[m.id] || 0}<small> / {KPI_THREADS}</small></div></div>}
               </div>
               <div className="pfoot">
                 <span>7 ngày</span>

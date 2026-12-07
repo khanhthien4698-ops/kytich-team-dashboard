@@ -56,15 +56,15 @@ export default function Threads({ me }) {
   const [old, setOld] = useState(false)
   const [kenh, setKenhRaw] = useState(() => {
     try { const v = localStorage.getItem(KENH_KEY); if (v === 'epix' || v === 'kytich') return v } catch { /* bỏ qua */ }
-    return /(^|\s)an$/i.test((me.name || '').trim()) ? 'kytich' : 'epix'
+    return /(^|\s)(an|quyên)$/i.test((me.name || '').trim()) ? 'kytich' : 'epix'
   })
   const setKenh = (v) => { setKenhRaw(v); try { localStorage.setItem(KENH_KEY, v) } catch { /* bỏ qua */ } }
   return (
     <>
-      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? 'Kho bài Kỳ Tích An đăng tay' : 'Kho bài EPIX đăng tay, chỉ tiêu 15 bài/ngày'}</div></div></div>
+      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? 'Kho bài Kỳ Tích An và Quyên đăng tay, mỗi người 15 bài/ngày' : 'Kho bài EPIX đăng tay, chỉ tiêu 15 bài/ngày'}</div></div></div>
       <div className="seg" style={{ marginBottom: 12 }}>
         <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (Châu)</button>
-        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (An)</button>
+        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (An, Quyên)</button>
       </div>
       <KhoBai key={kenh} me={me} kenh={kenh} />
       {kenh === 'kytich' && <BaiKyTich me={me} />}

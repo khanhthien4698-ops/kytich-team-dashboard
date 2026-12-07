@@ -32,7 +32,7 @@ const LINK_SAI = 'Link chưa đúng. Trên Threads bấm dấu ba chấm của b
 // 02/12 (SQL 027): 2 kênh dùng chung kho. 'epix' = Châu, chỉ tiêu 15/ngày; 'kytich' = An đăng tay Kỳ Tích, chưa có chỉ tiêu.
 const KENH = {
   epix: { ten: 'Kho bài EPIX', kpi: KPI_THREADS },
-  kytich: { ten: 'Kho bài Kỳ Tích', kpi: null },
+  kytich: { ten: 'Kho bài Kỳ Tích', kpi: KPI_THREADS, rieng: true }, // 07/12: An + Quyên chung kho, mỗi người 15/ngày
 }
 export default function KhoBai({ me, kenh = 'epix' }) {
   const K = KENH[kenh] || KENH.epix
@@ -143,7 +143,9 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   if (bai === null) return <section className="card">{head}<p className="empty">Không tải được kho bài.</p></section>
 
   const counted = posted.filter((p) => threadsLink(p.link))
-  const n = counted.length
+  // Kho chung nhiều người (Kỳ Tích): chỉ tiêu tính riêng từng người, nhân viên thấy số của mình
+  const mineOnly = K.rieng && me.role !== 'admin'
+  const n = mineOnly ? counted.filter((p) => p.member_id === me.id).length : counted.length
   const noLink = posted.length - n
   const per = Object.entries(counted.reduce((o, p) => ({ ...o, [p.member_id]: (o[p.member_id] || 0) + 1 }), {}))
 
@@ -159,11 +161,11 @@ export default function KhoBai({ me, kenh = 'epix' }) {
           </div>
         </div>
         {K.kpi ? <>
-        <div className="kho-kpi"><b>{n}</b>/{K.kpi} bài{n >= K.kpi && <span className="chip ok">Đủ chỉ tiêu</span>}</div>
-        <div className={'bar' + (n >= K.kpi ? ' full' : '')}><span style={{ width: Math.min(100, Math.round((n / K.kpi) * 100)) + '%' }} /></div>
+        <div className="kho-kpi"><b>{n}</b>/{K.rieng && !mineOnly ? K.kpi * Math.max(1, per.length) : K.kpi} bài{mineOnly ? ' của bạn' : ''}{n >= (K.rieng && !mineOnly ? K.kpi * Math.max(1, per.length) : K.kpi) && <span className="chip ok">Đủ chỉ tiêu</span>}</div>
+        <div className={'bar' + (n >= K.kpi ? ' full' : '')}><span style={{ width: Math.min(100, Math.round((n / (K.rieng && !mineOnly ? K.kpi * Math.max(1, per.length) : K.kpi)) * 100)) + '%' }} /></div>
         </> : <div className="kho-kpi"><b>{n}</b> bài <span className="mini">(chưa có chỉ tiêu)</span></div>}
         {noLink > 0 && <div className="mini"><span className="chip warn">{noLink} bài chưa có link</span> chưa được tính, dán link ở mục bài đã đăng bên dưới.</div>}
-        {per.length > 0 && <div className="mini">{per.map(([id, k]) => `${names[id] || '?'}: ${k} bài`).join(' · ')}</div>}
+        {per.length > 0 && <div className="mini">{per.map(([id, k]) => `${names[id] || '?'}: ${k}${K.rieng ? '/' + K.kpi : ''} bài`).join(' · ')}</div>}
         {queue.length < LOW && <p className="kho-low"><span className="chip warn">Sắp hết bài</span> Hàng chờ còn {queue.length} bài, dưới {LOW}. Cần nạp thêm bài vào kho.</p>}
       </section>
 
@@ -171,15 +173,15 @@ export default function KhoBai({ me, kenh = 'epix' }) {
         <details className="kho-hd" open={me.role !== 'admin'}>
           <summary><b>Hướng dẫn đăng</b> (đọc trước khi đăng)</summary>
           {kenh === 'kytich' ? <>
-            <p><b>Đăng bằng nick Threads thật của An.</b> Chưa có chỉ tiêu, đăng đều mỗi ngày.</p>
+            <p><b>Chỉ tiêu: mỗi người 15 bài mỗi ngày</b>, đăng bằng nick Threads thật của mình. An và Quyên dùng chung kho này: bài nào đã có người bấm "Đã đăng" thì tự rời bảng, người kia không đăng trùng.</p>
             <ol>
               <li>Trước bài đầu tiên, thêm vào phần giới thiệu hồ sơ Threads: <b>Làm ở Aptis Kỳ Tích</b>.</li>
               <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính.</li>
               <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
               <li>Bài có bình luận đầu: đăng xong thì tự bình luận câu đó ngay dưới bài của mình, kèm ảnh nếu có.</li>
-              <li>Ai bình luận thì trả lời bằng lời của An. Hỏi về Kỳ Tích mà không chắc thì hỏi Thiện, đừng đoán.</li>
+              <li>Ai bình luận thì trả lời bằng lời của mình. Hỏi về Kỳ Tích mà không chắc thì hỏi Thiện, đừng đoán.</li>
               <li>Không dùng nick phụ, không nhờ nick khác vào thích hay bình luận bài của mình.</li>
-              <li>Được sửa chữ cho hợp giọng của An. Giữ đoạn nói rõ An làm ở Aptis Kỳ Tích. Không thêm chuyện chưa xảy ra (điểm thi, đã thi, đã đậu...) và không nêu giá hay số lượng đề free.</li>
+              <li>Được sửa chữ cho hợp giọng của mình. Không thêm chuyện chưa xảy ra (điểm thi, đã thi, đã đậu...) và không nêu giá hay số lượng đề free.</li>
               <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
             </ol>
           </> : <>

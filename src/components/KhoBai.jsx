@@ -50,7 +50,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
 
   const load = useCallback(async () => {
     const [b, d, m] = await Promise.all([
-      sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh').eq('kenh', kenh).order('ma').limit(2000),
+      sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh,anh_bl,nguon').eq('kenh', kenh).order('ma').limit(2000),
       sb.from('threads_kho_dang').select('ma,member_id,luc,link').limit(5000),
       sb.from('members').select('id,name'),
     ])
@@ -218,7 +218,8 @@ export default function KhoBai({ me, kenh = 'epix' }) {
                   <button className="btn ghost sm" onClick={() => copy(x.chu, 'bài')}>Chép bài</button>
                   {x.anh && <button className="btn ghost sm" onClick={() => download(x)}>Tải ảnh</button>}
                   {x.binh_luan_dau && <button className="btn ghost sm" onClick={() => copy(x.binh_luan_dau, x.loai === 'do-cau' ? 'đáp án' : 'bình luận')}>{x.loai === 'do-cau' ? 'Chép đáp án' : 'Chép bình luận'}</button>}
-                  {x.binh_luan_dau && /^(M|KT)-/.test(x.ma) && <button className="btn ghost sm" onClick={() => download({ anh: x.ma + '-bl.jpg' })}>Tải ảnh bình luận</button>}
+                  {/* Ảnh bình luận: bài Muse nạp (SQL 028) ghi tên ở cột anh_bl; bài bot nạp cũ lưu cố định <mã>-bl.jpg */}
+                  {x.binh_luan_dau && (x.anh_bl || (!x.nguon && /^(M|KT)-/.test(x.ma))) && <button className="btn ghost sm" onClick={() => download({ anh: x.anh_bl || x.ma + '-bl.jpg' })}>Tải ảnh bình luận</button>}
                   <button className="btn ghost sm" style={{ marginLeft: 'auto' }} disabled={busy === x.ma} onClick={() => skip(x)}>Bỏ qua</button>
                 </div>
                 <div className="kho-done">

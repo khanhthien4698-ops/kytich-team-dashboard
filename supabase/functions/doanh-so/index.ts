@@ -6,7 +6,7 @@
 // Kết quả giữ 60 giây trong bộ nhớ để nhiều người mở cùng lúc không gọi DB web liên tục.
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "doanh-so" → dán file này → BẬT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
-const V = 'doanh-so 2026-12-07a'
+const V = 'doanh-so 2026-12-07b'
 const URL = Deno.env.get('SUPABASE_URL')!
 const admin = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 
@@ -38,37 +38,22 @@ async function rpc(base: { url: string; anon: string }, fn: string, body: unknow
 }
 
 type Row = { d: string; n?: number; dt?: number }
-// Rút gọn báo cáo: chỉ số tổng theo ngày + KPI tháng
-function tom(j: Record<string, any>, today: string) {
+// KPI Thiện đặt cho dashboard (ưu tiên hơn số trên trang cổ đông). Thiện chốt 07/12/2026: Kỳ Tích tháng 12 = 270tr.
+const KPI_TAY: Record<string, Record<string, number>> = { kytich: { '2026-12': 270_000_000 }, epix: {} }
+// Rút gọn báo cáo: chỉ số tổng theo ngày từ đầu tháng trước tới hôm nay + KPI tháng này. Trang tự tính phần còn lại.
+function tom(j: Record<string, any>, today: string, cty: string) {
   const M = today.slice(0, 7)
-  const [yy, mm] = M.split('-').map(Number)
-  const dim = new Date(Date.UTC(yy, mm, 0)).getUTCDate()
-  const ngay = Number(today.slice(8, 10))
-  const daily: Row[] = (j.daily ?? []).filter((x: Row) => x?.d)
-  const of = (arr: Row[] | undefined, d: string, k: 'n' | 'dt') => Number((arr ?? []).find((x) => x.d === d)?.[k] ?? 0)
-  const thang = daily.filter((x) => x.d.startsWith(M) && x.d <= today)
-  const luyKe = thang.reduce((t, x) => t + Number(x.dt || 0), 0)
-  const donThang = thang.reduce((t, x) => t + Number(x.n || 0), 0)
-  const homQua = addDays(today, -1)
-  const truocHomNay = thang.filter((x) => x.d < today).reduce((t, x) => t + Number(x.dt || 0), 0)
-  const soNgayTron = ngay - 1 // ngày đã trọn trong tháng (tới hết hôm qua)
-  const kpi = Number(j.settings?.['kpi_' + M.replace('-', '')] ?? 0) || null
-  const conLai = kpi ? Math.max(0, kpi - luyKe) : null
-  const soNgayCon = dim - ngay + 1 // tính cả hôm nay
-  // 7 ngày gần nhất (không gồm hôm nay) để vẽ cột nhỏ
-  const bay = Array.from({ length: 7 }, (_, i) => addDays(today, i - 7)).map((d) => ({ d, dt: of(daily, d, 'dt'), n: of(daily, d, 'n') }))
-  return {
-    hom_nay: { dt: of(daily, today, 'dt'), don: of(daily, today, 'n'), user_moi: of(j.new_users, today, 'n'), truy_cap: of(j.traffic_daily, today, 'n') },
-    hom_qua: { dt: of(daily, homQua, 'dt'), don: of(daily, homQua, 'n'), user_moi: of(j.new_users, homQua, 'n'), truy_cap: of(j.traffic_daily, homQua, 'n') },
-    thang: {
-      m: M, luy_ke: luyKe, don: donThang,
-      tb_ngay: soNgayTron > 0 ? Math.round(truocHomNay / soNgayTron) : null,
-      kpi, pct: kpi ? Math.round((luyKe / kpi) * 1000) / 10 : null,
-      can_moi_ngay: kpi && soNgayCon > 0 ? Math.ceil((conLai as number) / soNgayCon) : null,
-      so_ngay_con: soNgayCon, du_kien: soNgayTron > 0 ? Math.round((truocHomNay / soNgayTron) * dim) : null,
-    },
-    bay_ngay: bay,
+  const tu = addDays(M + '-01', -1).slice(0, 7) + '-01'
+  const map = (arr: Row[] | undefined, k: 'n' | 'dt') => {
+    const o: Record<string, number> = {}
+    for (const x of arr ?? []) if (x?.d) o[x.d] = Number(x[k] ?? 0)
+    return o
   }
+  const dt = map(j.daily, 'dt'), don = map(j.daily, 'n'), nu = map(j.new_users, 'n'), tc = map(j.traffic_daily, 'n')
+  const ngay = []
+  for (let d = tu; d <= today; d = addDays(d, 1)) ngay.push({ d, dt: dt[d] ?? 0, n: don[d] ?? 0, nu: nu[d] ?? 0, tc: tc[d] ?? null })
+  const kpi = KPI_TAY[cty]?.[M] ?? (Number(j.settings?.['kpi_' + M.replace('-', '')] ?? 0) || null)
+  return { kpi, ngay }
 }
 
 let cache: { at: number; body: unknown } | null = null
@@ -77,11 +62,11 @@ async function layHet() {
   const today = vnToday()
   const loiCua = (e: unknown) => (e instanceof Error ? e.message : String(e))
   const kt = await rpc(KT, 'muse_so_lieu_co_dong', {}, { 'x-cong-key': Deno.env.get('KT_CONG_KEY') ?? '' })
-    .then((j) => tom(j, today)).catch((e) => ({ loi: 'Chưa lấy được số Kỳ Tích: ' + loiCua(e) }))
+    .then((j) => tom(j, today, 'kytich')).catch((e) => ({ loi: 'Chưa lấy được số Kỳ Tích: ' + loiCua(e) }))
   const tk = Deno.env.get('EPIX_CO_DONG_TOKEN')
   const ep = !tk
     ? { loi: 'Chưa nối số EPIX (thiếu mã trang cổ đông EPIX)' }
-    : await rpc(EPIX, 'finance_report', { p_token: tk }).then((j) => tom(j, today)).catch((e) => ({ loi: 'Chưa lấy được số EPIX: ' + loiCua(e) }))
+    : await rpc(EPIX, 'finance_report', { p_token: tk }).then((j) => tom(j, today, 'epix')).catch((e) => ({ loi: 'Chưa lấy được số EPIX: ' + loiCua(e) }))
   return { v: V, luc: new Date().toISOString(), ngay: today, kytich: kt, epix: ep }
 }
 

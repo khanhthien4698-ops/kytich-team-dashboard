@@ -954,3 +954,9 @@ button.aff-row:hover, .aff-row.on { background: var(--tint); }
 .ds-axis { display: flex; gap: 3px; margin-top: 4px; }
 .ds-axis span { flex: 1; text-align: center; font-size: 10.5px; color: var(--muted); }
 @media (max-width: 860px) { .ds-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ds-fn-row { grid-template-columns: 70px 1fr; } .ds-fn-side { display: none; } }
+
+/* Bình luận chéo bài Threads Kỳ Tích (SQL 029) */
+.kho-cheo { display: grid; gap: 6px; }
+.kho-cheo-row { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.kho-cheo-row span { flex: 1; }
+.kho-cheo-row i { color: var(--muted); font-style: normal; font-size: 12px; }

@@ -1,5 +1,5 @@
 // DỰ PHÒNG (chưa deploy): MCP từ xa cho Muse, chỉ dùng nếu Muse bắt buộc kết nối dạng MCP thay vì gọi REST.
-// Không giữ khoá bí mật nào: chỉ chuyển lời gọi tool sang 3 hàm SQL 010 bằng anon key công khai, kèm mã Muse
+// Không giữ khoá bí mật nào: chỉ chuyển lời gọi tool sang 3 hàm SQL 010 và hàm nạp Threads Kỳ Tích SQL 028 bằng anon key công khai, kèm mã Muse
 // lấy từ header Authorization: Bearer <mã> hoặc x-muse-key. Mã được kiểm trong DB (muse_kiem_ma).
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "muse-mcp" → dán file này → TẮT "Verify JWT".
 // Địa chỉ cho Muse: https://jnlklvsuaqwizlohiknx.supabase.co/functions/v1/muse-mcp
@@ -28,6 +28,26 @@ const TOOLS = [
     name: 'them_lang_nghe', fn: 'muse_them_lang_nghe',
     description: 'Ghi một chỗ nhắc tới Kỳ Tích, đối thủ hoặc Aptis One/Lab. Trùng link + trích dẫn tự bỏ qua.',
     inputSchema: itemsSchema({ kind: { type: 'string', enum: ['ky_tich', 'doi_thu', 'aptis_one_lab'] }, label: { type: 'string', description: 'Tên đối thủ' }, level: { type: 'string', enum: ['cao', 'vua', 'thap'] }, posted_at: { type: 'string' }, group: { type: 'string' }, author: { type: 'string', description: 'Tên hiển thị, ẩn danh ghi "Ẩn danh"' }, quote: { type: 'string', description: 'Trích ngắn dưới 2 câu' }, sentiment: { type: 'string', description: 'khen / chê / hỏi / so sánh' }, url: link }, ['kind', 'level', 'quote', 'url']),
+  },
+  {
+    name: 'nap_bai_threads_kt', fn: 'muse_nap_bai_threads_kt',
+    description: 'Nạp bài Threads Kỳ Tích (An đăng tay) vào kho dashboard, tối đa 25 bài/lần. Bài sai luật bị trả lại kèm lý do, bài đạt có mã KT-YYYYMMDD-NN. Gửi lại cùng ngay + so thì thay bài cũ. Không có trường bình luận chéo.',
+    inputSchema: {
+      type: 'object',
+      properties: { items: { type: 'array', maxItems: 25, items: { type: 'object', properties: {
+        ngay: { type: 'string', description: 'Ngày đăng YYYY-MM-DD' },
+        so: { type: 'string', description: 'Số bài trong file, 01 đến 99' },
+        nguon: { type: 'string', description: 'Link bài Threads gốc https://www.threads.com/@nick/post/MÃ' },
+        tac_gia_goc: { type: 'string' },
+        goc: { type: 'string', enum: ['meo', 'hoi-dap', 'chuan-dau-ra', 'de-key', 'gioi-thieu'] },
+        loai: { type: 'string', enum: ['hoi', 'danh-sach', 'gioi-thieu', 'khac'] },
+        chu: { type: 'string', description: 'Chữ bài, tối đa 480 ký tự' },
+        binh_luan_dau: { type: 'string', description: 'Bắt buộc trừ bài loai hoi; tối đa 480 ký tự' },
+        anh: { type: 'string', description: 'Tên ảnh mt-....jpg trong kho-anh.csv' },
+        anh_bl: { type: 'string', description: 'Ảnh bình luận đầu, cùng cách ghi' },
+      }, required: ['ngay', 'so', 'nguon', 'goc', 'loai', 'chu'] } } },
+      required: ['items'],
+    },
   },
 ]
 

@@ -249,6 +249,60 @@ async function main() {
     return
   }
 
+  if (cmd === 'threads-kt-anh') {
+    // SQL 028 (07/12): tải 1 lần ảnh Kỳ Tích cho Muse nạp bài (ảnh mt-, uu_tien chinh, thiết bị máy tính trong kho-anh.csv)
+    // lên bucket threads-kho tên kt-<file>, rồi ghi danh sách cho phép threads_kt_anh. Chạy lại chỉ tải ảnh mới/đổi dung lượng.
+    const dir = a.dir || join(homedir(), 'My Drive', 'Bai Threads - Ky Tich', 'Kho anh')
+    const csvFile = join(dir, 'kho-anh.csv')
+    if (!existsSync(csvFile)) die('Không thấy ' + csvFile)
+    const rowsCsv = []
+    {
+      const t = readFileSync(csvFile, 'utf8').replace(/^﻿/, '')
+      let row = [], f = '', q = false
+      for (let i = 0; i < t.length; i++) {
+        const c = t[i]
+        if (q) { if (c === '"' && t[i + 1] === '"') { f += '"'; i++ } else if (c === '"') q = false; else f += c }
+        else if (c === '"') q = true
+        else if (c === ',') { row.push(f); f = '' }
+        else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some((x) => x !== '')) rowsCsv.push(row); row = [] }
+        else f += c
+      }
+      if (f !== '' || row.length) { row.push(f); rowsCsv.push(row) }
+    }
+    const head = rowsCsv.shift().map((x) => x.trim())
+    const col = (r, k) => (r[head.indexOf(k)] || '').trim()
+    const TEN = /^mt-[A-Za-z0-9_-]{1,54}\.(jpg|jpeg)$/
+    const list = [], bad = []
+    for (const r of rowsCsv) {
+      const file = col(r, 'file')
+      if (!file.startsWith('mt-') || col(r, 'uu_tien') !== 'chinh' || !col(r, 'thiet_bi').toLowerCase().startsWith('máy')) continue
+      if (!TEN.test(file)) { bad.push(file + ': tên không hợp lệ'); continue }
+      const abs = join(dir, file)
+      if (!existsSync(abs)) { bad.push(file + ': không có file'); continue }
+      list.push({ goc: file, ten: 'kt-' + file, abs, size: statSync(abs).size })
+    }
+    if (bad.length) console.log('Bỏ qua ' + bad.length + ' ảnh:\n  ' + bad.join('\n  '))
+    if (a.dry) return console.log(`Thử: ${list.length} ảnh hợp lệ. Chưa tải gì.`)
+    const have = {}
+    for (let off = 0; ; off += 1000) {
+      const { data, error } = await sb.storage.from('threads-kho').list('', { limit: 1000, offset: off, search: 'kt-' })
+      if (error) die('Không đọc được kho ảnh: ' + error.message)
+      for (const o of data) have[o.name] = o.metadata?.size
+      if (data.length < 1000) break
+    }
+    let up = 0
+    for (const im of list) {
+      if (have[im.ten] === im.size) continue
+      const { error } = await sb.storage.from('threads-kho').upload(im.ten, readFileSync(im.abs), { contentType: 'image/jpeg', upsert: true })
+      if (error) die(`Tải ảnh ${im.ten} lỗi: ${error.message}`)
+      up++
+    }
+    await q(sb.from('threads_kt_anh').upsert(list.map(({ goc, ten }) => ({ goc, ten })), { onConflict: 'goc' }))
+    const all = await q(sb.from('threads_kt_anh').select('goc'))
+    console.log(`OK: ${list.length} ảnh hợp lệ, tải mới ${up}. Danh sách cho phép có ${all.length} ảnh.`)
+    return
+  }
+
   if (cmd === 'epix-kpi') {
     // Số web EPIX theo ngày: lịch tự động đọc Lovable analytics (visitors) + profiles DB EPIX rồi gọi lệnh này
     let rows

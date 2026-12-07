@@ -110,15 +110,15 @@ begin
     begin
       if coalesce(it ->> 'ngay', '') !~ '^\d{4}-\d{2}-\d{2}$' then raise exception 'x'; end if;
       v_ngay := (it ->> 'ngay')::date;
-    exception when others then e := e || 'ngay phải dạng YYYY-MM-DD'; end;
+    exception when others then e := e || 'ngay phải dạng YYYY-MM-DD'::text; end;
     if coalesce(it ->> 'so', '') ~ '^\d{1,2}$' and (it ->> 'so')::int between 1 and 99 then v_so := (it ->> 'so')::int;
-    else e := e || 'so phải từ 01 đến 99'; end if;
+    else e := e || 'so phải từ 01 đến 99'::text; end if;
     if v_ngay is not null and v_so is not null then v_ma := 'KT-' || to_char(v_ngay, 'YYYYMMDD') || '-' || lpad(v_so::text, 2, '0'); end if;
 
     -- nguồn
     v_nguon := btrim(coalesce(it ->> 'nguon', ''));
     v_code := substring(v_nguon from '^https://(?:www\.)?threads\.(?:com|net)/@[^/\s?#]{1,60}/post/([A-Za-z0-9_-]{3,60})');
-    if v_code is null then e := e || 'nguon: không phải link bài Threads (https://www.threads.com/@nick/post/MÃ)';
+    if v_code is null then e := e || 'nguon: không phải link bài Threads (https://www.threads.com/@nick/post/MÃ)'::text;
     else v_nguon := 'https://www.threads.com/@' || substring(v_nguon from '/@([^/\s?#]{1,60})/post/') || '/post/' || v_code; end if;
     v_tg := nullif(left(btrim(coalesce(it ->> 'tac_gia_goc', '')), 100), '');
 
@@ -134,12 +134,12 @@ begin
     v_chu := btrim(coalesce(it ->> 'chu', ''), E' \n\r\t');
     v_bl := btrim(coalesce(it ->> 'binh_luan_dau', ''), E' \n\r\t');
     if upper(v_bl) = 'KHONG' then v_bl := ''; end if;
-    if v_chu = '' then e := e || 'bài trống'; end if;
+    if v_chu = '' then e := e || 'bài trống'::text; end if;
     if length(v_chu) > 480 then e := e || format('bài dài %s ký tự (tối đa 480)', length(v_chu)); end if;
     e := e || public.threads_kt_kiem_chu('bài', v_chu);
     if v_loai = 'hoi' then
-      if v_bl <> '' then e := e || 'bài loai hoi không có bình luận đầu'; end if;
-    elsif v_bl = '' then e := e || 'thiếu bình luận đầu';
+      if v_bl <> '' then e := e || 'bài loai hoi không có bình luận đầu'::text; end if;
+    elsif v_bl = '' then e := e || 'thiếu bình luận đầu'::text;
     else
       if length(v_bl) > 480 then e := e || format('bình luận đầu dài %s ký tự (tối đa 480)', length(v_bl)); end if;
       e := e || public.threads_kt_kiem_chu('bình luận đầu', v_bl);
@@ -149,8 +149,8 @@ begin
     v_anh := nullif(btrim(coalesce(it ->> 'anh', '')), ''); v_anh_bl := nullif(btrim(coalesce(it ->> 'anh_bl', '')), '');
     if lower(coalesce(v_anh, '')) in ('khong', 'không') then v_anh := null; end if;
     if lower(coalesce(v_anh_bl, '')) in ('khong', 'không') then v_anh_bl := null; end if;
-    if v_loai = 'hoi' and v_anh_bl is not null then e := e || 'bài hỏi không có ảnh bình luận'; end if;
-    if v_anh is not null and v_anh = v_anh_bl then e := e || 'ảnh bình luận trùng ảnh của chính bài'; end if;
+    if v_loai = 'hoi' and v_anh_bl is not null then e := e || 'bài hỏi không có ảnh bình luận'::text; end if;
+    if v_anh is not null and v_anh = v_anh_bl then e := e || 'ảnh bình luận trùng ảnh của chính bài'::text; end if;
     v_ds := array_remove(array[v_anh, v_anh_bl], null);
     foreach a in array v_ds loop
       if not exists (select 1 from public.threads_kt_anh where goc = a) then
@@ -166,14 +166,14 @@ begin
     -- người nói là An, làm ở Kỳ Tích: nhắc Kỳ Tích hoặc có ảnh thì phải ghi rõ
     if ((v_chu || E'\n' || v_bl) ~* 'kỳ\s*tích' or cardinality(v_ds) > 0)
        and (v_chu || E'\n' || v_bl) !~* 'làm\s+(?:việc\s+)?(?:ở|tại|cho|bên)\s+(?:Aptis\s+)?Kỳ\s*Tích' then
-      e := e || 'có nhắc Kỳ Tích hoặc có ảnh nhưng chưa ghi rõ người đăng làm ở Kỳ Tích (trong bài hoặc bình luận đầu)';
+      e := e || 'có nhắc Kỳ Tích hoặc có ảnh nhưng chưa ghi rõ người đăng làm ở Kỳ Tích (trong bài hoặc bình luận đầu)'::text;
     end if;
 
     -- nguồn chưa nạp vào kho Kỳ Tích (trừ chính bài này nạp lại), không trùng trong lô
     if v_code is not null then
       if exists (select 1 from public.threads_kho_bai b where b.kenh = 'kytich' and b.nguon is not null
                  and substring(b.nguon from '/post/([A-Za-z0-9_-]+)$') = v_code and b.ma is distinct from v_ma) then
-        e := e || 'bài nguồn đã được nạp vào kho Kỳ Tích';
+        e := e || 'bài nguồn đã được nạp vào kho Kỳ Tích'::text;
       elsif nguon_lo ? v_code then
         e := e || format('bài nguồn trùng bài %s trong lần gửi này', nguon_lo ->> v_code);
       end if;

@@ -47,7 +47,7 @@ begin
   e := e || public.threads_kt_kiem_chu(p_ten, p_chu);
   n := (select count(*) from regexp_matches(p_chu, '(?<!AI )(?<!Bảng )(?<!đường )Kỳ\s*Tích', 'gi'));
   if n <> 1 then e := e || format('%s: nhắc Kỳ Tích %s lần (phải đúng 1 lần, không tính tên AI Kỳ Tích, Bảng Kỳ Tích, Con đường Kỳ Tích)', p_ten, n); end if;
-  if p_chu !~* '(thi\s+thử|mô\s+phỏng|giao\s+diện\s+thi|luyện\s+(?:theo\s+)?(?:từng\s+)?part|\ypart\s*\d|AI\s+Kỳ\s*Tích|\ychấm\y|band|key\s+dự\s+đoán|thần\s+tốc|học\s+key|đề\s+mới|lộ\s+trình|con\s+đường|chặng|sổ\s+lỗi|lỗi\s+sai|từ\s+vựng|flashcard|nghe\s+chép|shadowing|nói\s+đuổi|marathon|Bảng\s+Kỳ\s*Tích|huy\s+hiệu|review\s+tích\s+đức|bảng\s+điểm|bài\s+mẫu|full\s+test|nhận\s+xét)' then
+  if p_chu !~* '(thi\s+thử|mô\s+phỏng|giao\s+diện\s+thi|luyện\s+(?:theo\s+)?(?:từng\s+)?part|\ypart\s*\d|AI\s+Kỳ\s*Tích|\ychấm\y|band|key\s+dự\s+đoán|thần\s+tốc|học\s+key|đề\s+mới|lộ\s+trình|con\s+đường|chặng|sổ\s+lỗi|lỗi\s+sai|từ\s+vựng|flashcard|nghe\s+chép|shadowing|nói\s+đuổi|marathon|Bảng\s+Kỳ\s*Tích|huy\s+hiệu|review\s+tích\s+đức|bảng\s+điểm|bài\s+mẫu|full\s+test|nhận\s+xét|từng\s+part|grammar|vocab|lời\s+giải|\yscript|kiểm\s+tra\s+mic|\ybeep|đúng\s+format|dùng\s+thử|học\s+từ|chủ\s+đề|chấm\s+điểm)' then
     e := e || format('%s: chưa nhắc tính năng thật nào của web', p_ten);
   end if;
   return e;

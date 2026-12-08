@@ -3,14 +3,13 @@ import * as api from '../lib/api.js'
 import { vnToday, addDays, rangeDays, ddmm, weekday } from '../lib/date.js'
 import { useToast } from '../App.jsx'
 
-// KPI EPIX trên Cả đội (Thiện chốt 25/11/2026).
+// Số liệu EPIX theo ngày trên Cả đội (25/11 làm KPI đợt 26/11-05/12; 08/12 Thiện bỏ KPI, chỉ xem theo ngày).
 // Đợt 26/11 - 05/12: 20.000 lượt truy cập web, 3.000 user mới; group Zalo và group Facebook mỗi nhóm 1.000 thành viên.
 // Truy cập = lượt khách (visitors), user mới = tài khoản tạo trong ngày giờ VN, cách đếm giống báo cáo cổ đông.
 // Số web do lịch tự động ghi vào epix_kpi_ngay; số group Thiện nhập tay ở đây.
 export const EPIX = { tu: '2026-11-26', den: '2026-12-05', truyCap: 20000, userMoi: 3000, zalo: 1000, fb: 1000 }
 const KENH = { zalo: 'Group Zalo', fb: 'Group Facebook' }
 const fmt = (n) => (n == null ? '-' : Number(n).toLocaleString('vi-VN'))
-const pctOf = (a, b) => (b ? Math.min(100, Math.round((a / b) * 100)) : 0)
 
 export default function KpiEpix({ me }) {
   const notify = useToast()
@@ -32,53 +31,39 @@ export default function KpiEpix({ me }) {
   useEffect(() => { load() }, [load])
 
   if (web === null) return null
-  if (web === false) return <section className="card"><div className="card-h"><h2>KPI EPIX</h2></div><p className="empty">Chưa tải được số KPI EPIX. Thử tải lại trang.</p></section>
+  if (web === false) return <section className="card"><div className="card-h"><h2>Số liệu EPIX theo ngày</h2></div><p className="empty">Chưa tải được số EPIX. Thử tải lại trang.</p></section>
 
-  const started = today >= EPIX.tu
-  const days = rangeDays(EPIX.tu, EPIX.den)
-  const total = days.length
-  const idx = days.indexOf(today)
-  const passed = !started ? 0 : idx < 0 ? total : idx + 1 // số ngày đã chạy, tính cả hôm nay
-  const left = !started ? total : idx < 0 ? 0 : total - idx // số ngày còn lại, tính cả hôm nay
-  const doneDays = !started ? 0 : idx < 0 ? total : idx // ngày đã trọn (tới hết hôm qua), để xét đúng tiến độ
-  const inWin = web.filter((r) => r.d >= EPIX.tu && r.d <= EPIX.den)
-  const sum = (k) => inWin.reduce((t, r) => t + (r[k] || 0), 0)
-  const todayRow = web.find((r) => r.d === today)
-  const allTime = (k) => web.reduce((t, r) => t + (r[k] || 0), 0)
-  const firstDay = web[0]?.d
+  // 08/12 (Thiện chốt): bỏ KPI đợt, chỉ xem số theo ngày. Bảng 14 ngày gần nhất.
+  const days = rangeDays(addDays(today, -13), today).reverse()
+  const yday = addDays(today, -1)
+  const rowOf = (d) => web.find((r) => r.d === d)
+  const val = (d, k) => rowOf(d)?.[k] ?? 0
+  const bay = rangeDays(addDays(today, -7), yday) // 7 ngày trọn gần nhất, không tính hôm nay
+  const tb7 = (k) => Math.round(bay.reduce((t, d) => t + val(d, k), 0) / bay.length)
+  const sum = (k) => days.reduce((t, d) => t + val(d, k), 0)
   const lastUpd = web.reduce((m, r) => (r.cap_nhat > m ? r.cap_nhat : m), '')
   const lastOf = (kenh) => [...grp].reverse().find((g) => g.kenh === kenh && g.d <= today)
   const prevOf = (kenh, d) => [...grp].reverse().find((g) => g.kenh === kenh && g.d < d)
 
-  const webItem = (k, label, goal) => {
-    const done = sum(k)
-    const need = left ? Math.ceil(Math.max(0, goal - done) / left) : 0
-    const onPace = done >= (goal * doneDays) / total
+  const webItem = (k, label) => {
+    const h = val(today, k), q = val(yday, k), tb = tb7(k)
     return (
       <div className="epx-item" key={k}>
-        <div className="lbl">{label}</div>
-        <div className="v">{fmt(done)}<small> / {fmt(goal)}</small></div>
-        <div className="bar"><span style={{ width: pctOf(done, goal) + '%' }} /></div>
-        <div className="sub">
-          Hôm nay <b>{fmt(todayRow?.[k] ?? 0)}</b>
-          {started && today <= EPIX.den && done < goal && <> · cần <b>{fmt(need)}</b>/ngày</>}
-          {doneDays > 0 && <span className={'chip ' + (onPace ? 'ok' : 'warn')}>{onPace ? 'Đúng tiến độ' : 'Đang chậm'}</span>}
-        </div>
-        <div className="mini">Tổng từ {firstDay ? ddmm(firstDay) : '-'}: {fmt(allTime(k))}</div>
+        <div className="lbl">{label} hôm nay</div>
+        <div className="v">{fmt(h)}</div>
+        <div className="sub">Hôm qua <b>{fmt(q)}</b> · TB 7 ngày <b>{fmt(tb)}</b></div>
       </div>
     )
   }
 
   const grpItem = (kenh) => {
-    const goal = EPIX[kenh]
     const last = lastOf(kenh)
     const prev = last && prevOf(kenh, last.d)
     const diff = last && prev ? last.so_tv - prev.so_tv : null
     return (
       <div className="epx-item" key={kenh}>
         <div className="lbl">{KENH[kenh]}</div>
-        <div className="v">{fmt(last?.so_tv)}<small> / {fmt(goal)}</small></div>
-        <div className="bar"><span style={{ width: pctOf(last?.so_tv || 0, goal) + '%' }} /></div>
+        <div className="v">{fmt(last?.so_tv)}<small> thành viên</small></div>
         <div className="sub">
           {last ? <>Số ngày {ddmm(last.d)}{diff != null && <> · <b>{diff >= 0 ? '+' : ''}{fmt(diff)}</b> so với {ddmm(prev.d)}</>}</> : 'Chưa nhập số'}
         </div>
@@ -99,17 +84,16 @@ export default function KpiEpix({ me }) {
   }
 
   const grpOn = (d, k) => grp.find((g) => g.d === d && g.kenh === k)?.so_tv
-  const rowOf = (d) => web.find((r) => r.d === d)
 
   return (
     <section className="card epx">
       <div className="card-h">
-        <h2>KPI EPIX</h2>
-        <span className="count sub">Đợt {ddmm(EPIX.tu)} - {ddmm(EPIX.den)} · {started ? (today > EPIX.den ? 'đã hết đợt' : `ngày ${passed}/${total}`) : `bắt đầu đếm từ ${ddmm(EPIX.tu)}`}</span>
+        <h2>Số liệu EPIX theo ngày</h2>
+        <span className="count sub">{weekday(today)} {ddmm(today)}</span>
       </div>
       <div className="epx-grid">
-        {webItem('truy_cap', 'Lượt truy cập web', EPIX.truyCap)}
-        {webItem('user_moi', 'User mới', EPIX.userMoi)}
+        {webItem('truy_cap', 'Lượt truy cập web')}
+        {webItem('user_moi', 'User mới')}
         {grpItem('zalo')}
         {grpItem('fb')}
       </div>
@@ -128,22 +112,22 @@ export default function KpiEpix({ me }) {
       )}
 
       <details className="more">
-        <summary>Bảng theo ngày</summary>
+        <summary>Bảng 14 ngày gần nhất</summary>
         <div className="epx-tbl">
           <table>
             <thead><tr><th>Ngày</th><th className="n">Truy cập</th><th className="n">User mới</th><th className="n">Zalo</th><th className="n">Facebook</th></tr></thead>
             <tbody>
               {days.map((d) => (
-                <tr key={d} className={d === today ? 'now' : d > today ? 'future' : ''}>
+                <tr key={d} className={d === today ? 'now' : ''}>
                   <td>{weekday(d)} {ddmm(d)}</td>
-                  <td className="n">{d > today ? '' : fmt(rowOf(d)?.truy_cap ?? 0)}</td>
-                  <td className="n">{d > today ? '' : fmt(rowOf(d)?.user_moi ?? 0)}</td>
+                  <td className="n">{fmt(val(d, 'truy_cap'))}</td>
+                  <td className="n">{fmt(val(d, 'user_moi'))}</td>
                   <td className="n">{fmt(grpOn(d, 'zalo')).replace(/^-$/, '')}</td>
                   <td className="n">{fmt(grpOn(d, 'fb')).replace(/^-$/, '')}</td>
                 </tr>
               ))}
             </tbody>
-            <tfoot><tr><td>Cộng</td><td className="n">{fmt(sum('truy_cap'))}</td><td className="n">{fmt(sum('user_moi'))}</td><td /><td /></tr></tfoot>
+            <tfoot><tr><td>Cộng 14 ngày</td><td className="n">{fmt(sum('truy_cap'))}</td><td className="n">{fmt(sum('user_moi'))}</td><td /><td /></tr></tfoot>
           </table>
         </div>
       </details>

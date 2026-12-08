@@ -146,7 +146,8 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   // Kho chung nhiều người (Kỳ Tích): chỉ tiêu tính riêng từng người, nhân viên thấy số của mình
   const mineOnly = K.rieng && me.role !== 'admin'
   const n = mineOnly ? counted.filter((p) => p.member_id === me.id).length : counted.length
-  const noLink = posted.length - n
+  // Số bài thiếu link tính đúng phạm vi đang xem (nhân viên Kỳ Tích chỉ bài của mình)
+  const noLink = (mineOnly ? posted.filter((p) => p.member_id === me.id) : posted).filter((p) => !threadsLink(p.link)).length
   const per = Object.entries(counted.reduce((o, p) => ({ ...o, [p.member_id]: (o[p.member_id] || 0) + 1 }), {}))
 
   return (

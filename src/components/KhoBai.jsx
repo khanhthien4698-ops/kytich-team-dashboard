@@ -66,7 +66,12 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   useEffect(() => { load() }, [load])
 
   const byMa = useMemo(() => Object.fromEntries(dang.map((x) => [x.ma, x])), [dang])
-  const queue = useMemo(() => (bai || []).filter((x) => !byMa[x.ma]), [bai, byMa])
+  // 08/12: kho Kỳ Tích chia hẳn bài cho 2 người, khỏi đăng trùng nhau: stt lẻ cho An, stt chẵn cho Quyên.
+  const ktAn = Object.keys(names).find((id) => /(^|\s)an$/i.test(names[id]))
+  const ktQuyen = Object.keys(names).find((id) => /(^|\s)quyên$/i.test(names[id]))
+  const chuBai = (x) => !K.rieng ? null : (x.stt ?? 0) % 2 === 1 ? ktAn : ktQuyen
+  const xemRieng = K.rieng && me.role !== 'admin' && (me.id === ktAn || me.id === ktQuyen)
+  const queue = useMemo(() => (bai || []).filter((x) => !byMa[x.ma] && (!xemRieng || chuBai(x) === me.id)), [bai, byMa, xemRieng, ktAn, ktQuyen, me.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Dòng không có link = bài đã bấm "Bỏ qua" (từ 25/11 "Đã đăng" luôn bắt buộc link)
   const posted = useMemo(() => dang.filter((x) => x.link && vnDate(x.luc) === date).sort((a, b) => a.luc.localeCompare(b.luc)), [dang, date])
   const skipped = useMemo(() => dang.filter((x) => !x.link && vnDate(x.luc) === date).sort((a, b) => b.luc.localeCompare(a.luc)), [dang, date])
@@ -213,6 +218,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
                 <div className="th-top">
                   <b>{x.ma}</b>
                   {x.loai && <span className="chip">{LOAI[x.loai] || x.loai}</span>}
+                  {K.rieng && !xemRieng && chuBai(x) && <span className="chip">{(names[chuBai(x)] || '').split(' ').pop()}</span>}
                   {x.ngay_goi_y && x.ngay_goi_y < today && <span className="chip warn">Tồn từ {x.ngay_goi_y.slice(8)}/{x.ngay_goi_y.slice(5, 7)}</span>}
                 </div>
                 <div className="th-text open kho-chu">{x.chu}</div>

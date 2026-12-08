@@ -11,6 +11,41 @@ export const EPIX = { tu: '2026-11-26', den: '2026-12-05', truyCap: 20000, userM
 const KENH = { zalo: 'Group Zalo', fb: 'Group Facebook' }
 const fmt = (n) => (n == null ? '-' : Number(n).toLocaleString('vi-VN'))
 
+// Biểu đồ cột 31 ngày như khung Doanh số: rê hoặc bấm cột là hiện số ngay (08/12)
+const SO_EP = [{ k: 'truy_cap', ten: 'Truy cập' }, { k: 'user_moi', ten: 'User mới' }]
+function BieuDoEpix({ rows, today }) {
+  const [so, setSo] = useState('truy_cap')
+  const [chon, setChon] = useState(null)
+  const S = SO_EP.find((x) => x.k === so)
+  const max = Math.max(1, ...rows.map((r) => r[so] || 0))
+  const tong = rows.reduce((t, r) => t + (r[so] || 0), 0)
+  const r = rows.find((x) => x.d === chon)
+  return (
+    <div className="ds-chart">
+      <div className="ds-chart-h">
+        <div className="seg inline ds-seg">
+          {SO_EP.map((x) => <button key={x.k} className={so === x.k ? 'on' : ''} onClick={() => setSo(x.k)}>{x.ten}</button>)}
+        </div>
+        <span className="mini">31 ngày gần nhất · Tổng <b>{fmt(tong)}</b> {S.ten.toLowerCase()}</span>
+      </div>
+      <div className="ds-info">
+        {r ? <><b>{weekday(r.d)} {ddmm(r.d)}{r.d === today ? ' (hôm nay, chưa hết ngày)' : ''}</b> · {fmt(r.truy_cap)} truy cập · {fmt(r.user_moi)} user mới</>
+          : <span className="mini">Rê chuột hoặc bấm vào cột để xem số từng ngày</span>}
+      </div>
+      <div className="ds-bars" onMouseLeave={() => setChon(null)}>
+        {rows.map((x) => (
+          <div key={x.d} className={'ds-b' + (x.d === today ? ' now' : '') + (x.d === chon ? ' on' : '')} onMouseEnter={() => setChon(x.d)} onClick={() => setChon(x.d)}>
+            <span className="ds-fill" style={{ height: x[so] ? Math.max(2, (x[so] / max) * 100) + '%' : 0 }} />
+          </div>
+        ))}
+      </div>
+      <div className="ds-axis">
+        {rows.map((x, i) => <span key={x.d}>{(rows.length - 1 - i) % 5 === 0 ? ddmm(x.d) : ''}</span>)}
+      </div>
+    </div>
+  )
+}
+
 export default function KpiEpix({ me }) {
   const notify = useToast()
   const today = vnToday()
@@ -97,6 +132,7 @@ export default function KpiEpix({ me }) {
         {grpItem('zalo')}
         {grpItem('fb')}
       </div>
+      <BieuDoEpix rows={rangeDays(addDays(today, -30), today).map((d) => ({ d, truy_cap: val(d, 'truy_cap'), user_moi: val(d, 'user_moi') }))} today={today} />
       <p className="mini epx-note">Số web lấy từ thống kê web EPIX, cách đếm giống báo cáo cổ đông, tự cập nhật vài lần mỗi ngày{lastUpd ? `, lần gần nhất ${new Date(lastUpd).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : ''}.</p>
 
       {isAdmin && (

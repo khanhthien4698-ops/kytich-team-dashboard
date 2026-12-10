@@ -182,7 +182,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
             <p><b>Chỉ tiêu: mỗi người 15 bài mỗi ngày</b>, đăng bằng nick Threads thật của mình. An và Quyên dùng chung kho này: bài nào đã có người bấm "Đã đăng" thì tự rời bảng, người kia không đăng trùng.</p>
             <ol>
               <li>Trước bài đầu tiên, thêm vào phần giới thiệu hồ sơ Threads: <b>Làm ở Aptis Kỳ Tích</b>.</li>
-              <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính.</li>
+              <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>
               <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
               <li>Bài có bình luận đầu: đăng xong thì tự bình luận câu đó ngay dưới bài của mình, kèm ảnh nếu có.</li>
               <li>Ai bình luận thì trả lời bằng lời của mình. Hỏi về Kỳ Tích mà không chắc thì hỏi Thiện, đừng đoán.</li>
@@ -194,7 +194,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
             <p><b>Chỉ tiêu: 15 bài mỗi ngày</b>, đăng bằng nick Threads của Châu.</p>
             <ol>
               <li>Trước bài đầu tiên, thêm vào phần giới thiệu của hồ sơ: <b>Làm ở EPIX TOEIC</b>.</li>
-              <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu.</li>
+              <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>
               <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
               <li>Bài có "Bình luận đầu": đăng bài xong thì tự bình luận câu đó ngay, kèm ảnh bình luận (nút "Tải ảnh bình luận").</li>
               <li>Bài nào thấy không ổn thì bấm "Bỏ qua", bài đó rời bảng và bài khác trong kho tự lên thay.</li>
@@ -270,7 +270,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
         <div className="card-h"><h2>{date === today ? 'Bài đã đăng hôm nay' : 'Bài đã đăng ngày ' + longDate(date)}</h2><span className="count">{n}</span></div>
         {n === 0 && <p className="empty">Chưa có bài nào được bấm "Đã đăng" trong ngày này.</p>}
         <div className="th-list">
-          {posted.map((p) => {
+          {(xemRieng ? posted.filter((p) => p.member_id === me.id) : posted).map((p) => {
             const x = baiOf[p.ma] || { ma: p.ma, chu: '' }
             return (
               <div key={p.ma} className="th-item kho-item">
@@ -282,6 +282,25 @@ export default function KhoBai({ me, kenh = 'epix' }) {
                     {p.link && <a style={{ marginLeft: 'auto' }} href={p.link} target="_blank" rel="noreferrer">Mở bài ↗</a>}
                   </div>
                   <div className="th-text">{x.chu}</div>
+                  {/* 10/12: đăng xong thường một lúc sau mới bình luận, nên giữ bình luận + nút chép ở đây */}
+                  {x.binh_luan_dau && <div className="th-reply"><b>{x.loai === 'do-cau' ? 'Đáp án:' : 'Bình luận đầu:'}</b> {x.binh_luan_dau}</div>}
+                  {Array.isArray(x.binh_luan_cheo) && x.binh_luan_cheo.length > 0 && (
+                    <div className="th-reply kho-cheo">
+                      <b>Bình luận chéo:</b>
+                      {x.binh_luan_cheo.map((c, i) => (
+                        <div key={i} className="kho-cheo-row">
+                          <span>{i + 1}.{c.xung ? <i> ({c.xung})</i> : null} {c.chu}</span>
+                          <button className="btn ghost sm" onClick={() => copy(c.chu, 'bình luận chéo ' + (i + 1))}>Chép</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {x.binh_luan_dau && (
+                    <div className="kho-act">
+                      <button className="btn ghost sm" onClick={() => copy(x.binh_luan_dau, x.loai === 'do-cau' ? 'đáp án' : 'bình luận')}>{x.loai === 'do-cau' ? 'Chép đáp án' : 'Chép bình luận'}</button>
+                      {(x.anh_bl || (!x.nguon && /^(M|KT)-/.test(x.ma))) && <button className="btn ghost sm" onClick={() => download({ anh: x.anh_bl || x.ma + '-bl.jpg' })}>Tải ảnh bình luận</button>}
+                    </div>
+                  )}
                   {canEdit(p) && (
                     <div className="kho-done">
                       <input className="input" placeholder="Link bài trên Threads" value={links[p.ma] ?? p.link ?? ''} onChange={(e) => setLinks((l) => ({ ...l, [p.ma]: e.target.value }))} />

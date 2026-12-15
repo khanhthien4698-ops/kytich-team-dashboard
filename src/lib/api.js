@@ -25,6 +25,16 @@ async function q(promise) {
   if (error) throw new Error(vi(error))
   return data
 }
+// Supabase trả tối đa 1000 dòng mỗi lần: bảng nhiều dòng (bài seeding cả tháng > 1000) phải lấy theo trang,
+// không thì mất các ngày cuối (vụ lịch tháng 12 hiện 0% từ 13/12, sửa 15/12). make() tạo câu truy vấn mới, có order cố định.
+async function qAll(make, size = 1000) {
+  const out = []
+  for (let i = 0; ; i += size) {
+    const rows = await q(make().range(i, i + size - 1))
+    out.push(...rows)
+    if (rows.length < size) return out
+  }
+}
 
 // ---------- Đăng nhập ----------
 export function toEmail(login) {
@@ -84,20 +94,20 @@ export const releaseIdea = (id) => q(sb.rpc('release_idea', { p_idea: id }))
 // ---------- Bảng tổng (admin) ----------
 export async function getRange(from, to) {
   const r = (t) => q(sb.from(t).select('*').gte('date', from).lte('date', to))
-  const [checks, extras, posts, notes] = await Promise.all([r('daily_checks'), r('extra_tasks'), r('seeding_posts'), r('day_notes')])
-  return { checks, extras, posts, notes }
+  const posts = qAll(() => sb.from('seeding_posts').select('*').gte('date', from).lte('date', to).order('id'))
+  const [checks, extras, notes] = await Promise.all([r('daily_checks'), r('extra_tasks'), r('day_notes')])
+  return { checks, extras, posts: await posts, notes }
 }
 // Tiến độ theo ngày (Cả đội): việc, bài seeding, bài cần trả lời còn mở, comment Threads được giao + đã tích
 export async function getProgressRange(from, to, groups, targetFrom) {
   const [base, reviews] = await Promise.all([getRange(from, to), listReviewsSince(from)])
-  const open = (await q(sb.from('seed_targets').select('date,status,assigned_to,taken_by,group_name').in('status', ['new', 'taken']).gte('date', targetFrom)))
+  const open = (await qAll(() => sb.from('seed_targets').select('date,status,assigned_to,taken_by,group_name').in('status', ['new', 'taken']).gte('date', targetFrom).order('id')))
     .filter((t) => groups.includes(t.group_name))
   const th = {}, thDone = []
   try {
     const { data } = await sb.from('threads_reports').select('ngay,seeding:data->seeding,bai:data->bai').gte('ngay', from).lte('ngay', to)
     for (const r of data || []) th[r.ngay] = [...(r.seeding || []), ...(r.bai || []).filter((x) => x.nv && x.link)].map((x) => ({ link: x.link, giao: x.giao }))
-    const r = await sb.from('threads_seed_done').select('ngay,link').gte('ngay', from).lte('ngay', to)
-    if (!r.error) thDone.push(...r.data)
+    thDone.push(...await qAll(() => sb.from('threads_seed_done').select('ngay,link').gte('ngay', from).lte('ngay', to).order('ngay').order('link')).catch(() => []))
   } catch { /* chưa có bảng Threads thì bỏ qua */ }
   return { ...base, reviews, open, th, thDone }
 }
@@ -117,13 +127,13 @@ export const saveGroup = saver('seed_groups')
 // ---------- Bot chấm seeding ----------
 // Review được bot ghi vào hôm sau, nên lọc theo checked_at từ ngày bắt đầu (giờ VN).
 export const listReviewsSince = (fromDate) =>
-  q(sb.from('seeding_reviews').select('*').gte('checked_at', fromDate + 'T00:00:00+07:00'))
+  qAll(() => sb.from('seeding_reviews').select('*').gte('checked_at', fromDate + 'T00:00:00+07:00').order('id'))
 export const getFeedback = (memberId, date) =>
   q(sb.from('member_feedback').select('*').eq('member_id', memberId).eq('date', date).maybeSingle())
 export const listFeedback = (from, to) =>
   q(sb.from('member_feedback').select('*').gte('date', from).lte('date', to))
 export const listPostsRange = (from, to) =>
-  q(sb.from('seeding_posts').select('*').gte('date', from).lte('date', to))
+  qAll(() => sb.from('seeding_posts').select('*').gte('date', from).lte('date', to).order('id'))
 
 // ---------- Cơ hội seeding (bài người khác đáng vào comment) ----------
 export const listTargets = (from, to) =>

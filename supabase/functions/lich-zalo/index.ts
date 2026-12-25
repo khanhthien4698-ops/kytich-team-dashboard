@@ -68,6 +68,7 @@ const ghi = (loai: string, slot: string, trang_thai: string, ghi_chu?: string) =
 // Giữ giống KPI_THREADS, NGUOI_THREADS ở KhoBai.jsx.
 const KPI_THREADS = { epix: 5, kytich: 0 }
 const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
+const TAY_EPIX_TU = '2026-12-24T17:00:00Z' // từ 0h 25/12: bài tự viết (threads_kt_dang) tính là EPIX, giữ giống KhoBai.jsx
 function threadsLink(raw: string | null) {
   const t = String(raw || '').trim()
   const m = t.match(/threads\.(?:com|net)\/@([A-Za-z0-9._]{1,40})\/post\/([A-Za-z0-9_-]{5,40})(?![A-Za-z0-9_-])/i)
@@ -86,7 +87,8 @@ async function threadsDang(day: string) {
   const ktMa = new Set((ktKho.data ?? []).map((x: any) => x.ma))
   const vn = (ts: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
   const rows = (kho.data ?? []) as any[]
-  const epix = rows.filter((x) => !ktMa.has(x.ma)), kt = [...rows.filter((x) => ktMa.has(x.ma)), ...((tay.data ?? []) as any[])]
+  const tayR = (tay.data ?? []) as any[], laEpix = (x: any) => new Date(x.luc) >= new Date(TAY_EPIX_TU)
+  const epix = [...rows.filter((x) => !ktMa.has(x.ma)), ...tayR.filter(laEpix)], kt = [...rows.filter((x) => ktMa.has(x.ma)), ...tayR.filter((x) => !laEpix(x))]
   const dem = (list: any[]) => {
     const d: Record<string, number> = {}, seen = new Set<string>()
     for (const x of list) {

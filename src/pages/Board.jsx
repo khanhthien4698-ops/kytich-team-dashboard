@@ -8,7 +8,7 @@ import { initials, greet, shortName } from '../components/ui.jsx'
 import Affiliate from '../components/Affiliate.jsx'
 import { TeamSchedule } from '../components/Schedule.jsx'
 import Progress from '../components/Progress.jsx'
-import { threadsLink, KPI_THREADS, NGUOI_THREADS } from '../components/KhoBai.jsx'
+import { threadsLink, KPI_THREADS, NGUOI_THREADS, TAY_EPIX_TU } from '../components/KhoBai.jsx'
 import KpiEpix from '../components/KpiEpix.jsx'
 import DoanhSo from '../components/DoanhSo.jsx'
 
@@ -78,7 +78,9 @@ export default function Board({ me, onOpen }) {
       const homNay = (x) => x.luc && vn(x.luc) === today && threadsLink(x.link)
       const dem = (rows) => { const seen = new Set(), o = {}; for (const x of rows) { const l = threadsLink(x.link); if (seen.has(l)) continue; seen.add(l); o[x.member_id] = (o[x.member_id] || 0) + 1 } return o }
       const kdH = (kd || []).filter(homNay)
-      setTh({ epix: dem(kdH.filter((x) => !ktMa.has(x.ma))), kt: dem([...kdH.filter((x) => ktMa.has(x.ma)), ...(ktTay.data || []).filter(homNay)]) })
+      // 25/12: bài tự viết (threads_kt_dang) từ mốc TAY_EPIX_TU tính là EPIX
+      const tayH = (ktTay.data || []).filter(homNay), laEpix = (x) => new Date(x.luc) >= new Date(TAY_EPIX_TU)
+      setTh({ epix: dem([...kdH.filter((x) => !ktMa.has(x.ma)), ...tayH.filter(laEpix)]), kt: dem([...kdH.filter((x) => ktMa.has(x.ma)), ...tayH.filter((x) => !laEpix(x))]) })
     } catch (x) { notify(x.message, true) }
   }, [start, end, today, yday, notify])
 

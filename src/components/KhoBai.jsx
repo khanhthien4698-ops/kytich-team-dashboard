@@ -19,6 +19,9 @@ const vnDate = (ts) => !ts ? vnToday() : new Intl.DateTimeFormat('en-CA', { time
 // Đổi người hoặc chỉ tiêu thì sửa 2 hằng này VÀ 2 hằng cùng tên trong supabase/functions/lich-zalo/index.ts.
 export const KPI_THREADS = { epix: 5, kytich: 0 }
 export const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
+// 25/12 (Thiện yêu cầu): bài tự viết, không lấy từ kho, chỉ dán link. Lưu ở bảng threads_kt_dang (SQL 026, trước đây của kênh Kỳ Tích).
+// Từ mốc này mọi dòng trong bảng đó tính là EPIX; dòng cũ hơn vẫn là Kỳ Tích. Giữ giống TAY_EPIX_TU trong lich-zalo/index.ts.
+export const TAY_EPIX_TU = '2026-12-24T17:00:00Z' // 0h ngày 25/12 giờ Việt Nam
 export function threadsLink(raw) {
   // Nhận cả khi dán kèm chữ khác, link có đuôi ?xmt=..., /media, chữ hoa ở tên miền
   const t = String(raw || '').trim()
@@ -43,6 +46,8 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   const [date, setDate] = useState(today)
   const [bai, setBai] = useState(undefined)
   const [dang, setDang] = useState([])
+  const [tay, setTay] = useState([]) // bài tự viết, chỉ có link (kênh EPIX)
+  const [linkTay, setLinkTay] = useState('')
   const [names, setNames] = useState({})
   const [urls, setUrls] = useState({})
   const [links, setLinks] = useState({})
@@ -51,11 +56,14 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   const asked = useRef(new Set())
 
   const load = useCallback(async () => {
-    const [b, d, m] = await Promise.all([
+    const [b, d, m, t] = await Promise.all([
       sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh,anh2,anh_bl,nguon,binh_luan_cheo').eq('kenh', kenh).order('ma').limit(2000),
       sb.from('threads_kho_dang').select('ma,member_id,luc,link').limit(5000),
       sb.from('members').select('id,name'),
+      kenh === 'epix' ? sb.from('threads_kt_dang').select('id,member_id,luc,link').gte('luc', TAY_EPIX_TU).order('luc').limit(5000) : { data: [] },
     ])
+    if (t.error) notify(t.error.message, true)
+    setTay((t.data || []).map((x) => ({ ...x, tay: true })))
     if (b.error) {
       if (/threads_kho_bai|schema cache|does not exist/i.test(b.error.message)) return setBai(false)
       notify(b.error.message, true); return setBai(null)
@@ -74,7 +82,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   const xemRieng = K.rieng && me.role !== 'admin' && nguoi.includes(me.id)
   const queue = useMemo(() => (bai || []).filter((x) => !byMa[x.ma] && (!xemRieng || chuBai(x) === me.id)), [bai, byMa, xemRieng, nguoi, me.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Dòng không có link = bài đã bấm "Bỏ qua" (từ 25/11 "Đã đăng" luôn bắt buộc link)
-  const posted = useMemo(() => dang.filter((x) => x.link && vnDate(x.luc) === date).sort((a, b) => a.luc.localeCompare(b.luc)), [dang, date])
+  const posted = useMemo(() => [...dang, ...tay].filter((x) => x.link && vnDate(x.luc) === date).sort((a, b) => a.luc.localeCompare(b.luc)), [dang, tay, date])
   const skipped = useMemo(() => dang.filter((x) => !x.link && vnDate(x.luc) === date).sort((a, b) => b.luc.localeCompare(a.luc)), [dang, date])
   const baiOf = useMemo(() => Object.fromEntries((bai || []).map((x) => [x.ma, x])), [bai])
   const board = queue.slice(0, SHOW_MAX)
@@ -97,13 +105,14 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     const a = document.createElement('a'); a.href = data.signedUrl; a.download = x.anh; document.body.appendChild(a); a.click(); a.remove()
   }
   // Cùng 1 bài Threads không được ghi cho 2 bài trong kho
-  const dupOf = (link, ma) => dang.find((p) => p.ma !== ma && codeOf(p.link) && codeOf(p.link) === codeOf(link))
+  const dupOf = (link, ma) => [...dang, ...tay].find((p) => (p.tay || p.ma !== ma) && codeOf(p.link) && codeOf(p.link) === codeOf(link))
+  const dupTen = (d) => d.tay ? 'Link này đã ghi rồi' : `Link này đã ghi cho bài ${d.ma}`
   const dupMsg = (error) => /ma_bai_threads|ma_share_threads/i.test(error.message) ? 'Link này đã ghi cho bài khác trong kho' : /duplicate|unique/i.test(error.message) ? 'Bài này đã có người bấm đăng rồi' : /link_dang|check constraint/i.test(error.message) ? LINK_SAI : error.message
   const markDone = async (x) => {
     const link = threadsLink(links[x.ma])
     if (!link) return notify(LINK_SAI, true)
     const d = dupOf(link, x.ma)
-    if (d) return notify(`Link này đã ghi cho bài ${d.ma}`, true)
+    if (d) return notify(dupTen(d), true)
     setBusy(x.ma)
     const { error } = await sb.from('threads_kho_dang').insert({ ma: x.ma, member_id: me.id, link })
     setBusy(null)
@@ -111,6 +120,27 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     setLinks((l) => { const c = { ...l }; delete c[x.ma]; return c })
     if (date !== today) setDate(today)
     notify('Đã ghi đăng bài ' + x.ma); load()
+  }
+  const ghiTay = async (e) => {
+    e.preventDefault()
+    const link = threadsLink(linkTay)
+    if (!link) return notify(LINK_SAI, true)
+    const d = dupOf(link)
+    if (d) return notify(dupTen(d), true)
+    setBusy('tay')
+    const { error } = await sb.from('threads_kt_dang').insert({ member_id: me.id, link })
+    setBusy(null)
+    if (error) return notify(/duplicate|unique/i.test(error.message) ? 'Link này đã ghi rồi' : /check constraint/i.test(error.message) ? LINK_SAI : error.message, true)
+    setLinkTay('')
+    if (date !== today) setDate(today)
+    notify('Đã ghi link bài Threads'); load()
+  }
+  const xoaTay = async (p) => {
+    setBusy(p.id)
+    const { error } = await sb.from('threads_kt_dang').delete().eq('id', p.id)
+    setBusy(null)
+    if (error) return notify(error.message, true)
+    notify('Đã xoá link'); load()
   }
   const skip = async (x) => {
     setBusy(x.ma)
@@ -131,7 +161,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     const link = threadsLink(links[p.ma] ?? p.link)
     if (!link) return notify(LINK_SAI, true)
     const d = dupOf(link, p.ma)
-    if (d) return notify(`Link này đã ghi cho bài ${d.ma}`, true)
+    if (d) return notify(dupTen(d), true)
     const { error } = await sb.from('threads_kho_dang').update({ link }).eq('ma', p.ma)
     if (error) return notify(dupMsg(error), true)
     setLinks((l) => { const c = { ...l }; delete c[p.ma]; return c })
@@ -173,6 +203,13 @@ export default function KhoBai({ me, kenh = 'epix' }) {
         </> : <div className="kho-kpi"><b>{n}</b> bài <span className="mini">(chưa có chỉ tiêu)</span></div>}
         {noLink > 0 && <div className="mini"><span className="chip warn">{noLink} bài chưa có link</span> chưa được tính, dán link ở mục bài đã đăng bên dưới.</div>}
         {per.length > 0 && <div className="mini">{per.map(([id, k]) => `${names[id] || '?'}: ${k}${K.rieng ? '/' + K.kpi : ''} bài`).join(' · ')}</div>}
+        {kenh === 'epix' && (
+          <form className="kho-done" style={{ marginTop: 14 }} onSubmit={ghiTay}>
+            <input className="input" aria-label="Link bài Threads vừa đăng" placeholder="Dán link bài Threads vừa đăng" value={linkTay} onChange={(e) => setLinkTay(e.target.value)} />
+            <button className="btn sm" disabled={busy === 'tay' || !linkTay.trim()}>Ghi link</button>
+          </form>
+        )}
+        {kenh === 'epix' && <div className="mini" style={{ marginTop: 6 }}>Dùng ô này cho bài tự viết. Bài lấy từ kho thì dán link ở ngay dưới bài đó.</div>}
         {queue.length < LOW && <p className="kho-low"><span className="chip warn">Sắp hết bài</span> Hàng chờ còn {queue.length} bài, dưới {LOW}. Cần nạp thêm bài vào kho.</p>}
       </section>
 
@@ -196,6 +233,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
             <ol>
               <li>Trước bài đầu tiên, sửa phần giới thiệu của hồ sơ thành <b>Làm ở EPIX TOEIC</b>, ô liên kết để <b>https://epixtoeic.vn</b>.</li>
               <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>
+              <li>Bài tự viết, không lấy từ kho: đăng xong dán link vào ô ở đầu trang rồi bấm "Ghi link". Bài này cũng được tính vào chỉ tiêu.</li>
               <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
               <li>Bài có "Bình luận đầu": đăng bài xong thì tự bình luận câu đó ngay, kèm ảnh bình luận (nút "Tải ảnh bình luận").</li>
               <li>Bài nào thấy không ổn thì bấm "Bỏ qua", bài đó rời bảng và bài khác trong kho tự lên thay.</li>
@@ -210,7 +248,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
 
       <section className="card">
         {head}
-        {queue.length === 0 && <p className="empty">Hết bài chờ đăng. Bài mới nạp vào kho sẽ hiện ở đây.</p>}
+        {queue.length === 0 && <p className="empty">Hết bài chờ đăng. Bài mới nạp vào kho sẽ hiện ở đây.{kenh === 'epix' ? ' Bài tự viết thì dán link ở ô phía trên.' : ''}</p>}
         <div className="th-list">
           {shown.map((x) => (
             <div key={x.ma} className="th-item kho-item">
@@ -269,9 +307,21 @@ export default function KhoBai({ me, kenh = 'epix' }) {
 
       <section className="card">
         <div className="card-h"><h2>{date === today ? 'Bài đã đăng hôm nay' : 'Bài đã đăng ngày ' + longDate(date)}</h2><span className="count">{n}</span></div>
-        {n === 0 && <p className="empty">Chưa có bài nào được bấm "Đã đăng" trong ngày này.</p>}
+        {n === 0 && <p className="empty">Chưa có bài nào được ghi trong ngày này.</p>}
         <div className="th-list">
           {(xemRieng ? posted.filter((p) => p.member_id === me.id) : posted).map((p) => {
+            if (p.tay) return (
+              <div key={p.id} className="th-item kho-item">
+                <div className="kho-body">
+                  <div className="th-top">
+                    <b>{timeVN(p.luc)}</b><span className="chip ok">Đã đăng</span><b>Bài tự viết</b>
+                    <span className="mini">{names[p.member_id] || '?'}</span>
+                    <a style={{ marginLeft: 'auto' }} href={p.link} target="_blank" rel="noreferrer">Mở bài ↗</a>
+                    {canEdit(p) && <button className="btn ghost sm" disabled={busy === p.id} onClick={() => xoaTay(p)}>Xoá</button>}
+                  </div>
+                </div>
+              </div>
+            )
             const x = baiOf[p.ma] || { ma: p.ma, chu: '' }
             return (
               <div key={p.ma} className="th-item kho-item">

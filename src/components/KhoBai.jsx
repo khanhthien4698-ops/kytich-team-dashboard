@@ -15,10 +15,10 @@ const LOAI = { meo: 'Mẹo', 'do-cau': 'Đố câu', 'tu-vung': 'Từ vựng', h
 const vnDate = (ts) => !ts ? vnToday() : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
 // Link bài Threads bắt buộc (Thiện chốt 25/11): threads.com hoặc threads.net, dạng /@nick/post/MÃ.
 // Bỏ phần sau dấu ? và #, đưa về một dạng chuẩn để so trùng (cùng MÃ = cùng bài).
-// 25/12 (Thiện chốt): An chuyển sang đăng EPIX cùng Châu, mỗi người 5 bài/ngày; Quyên giữ kho Kỳ Tích 15 bài/ngày.
+// 25/12 (Thiện chốt): An, Châu, Quyên đều đăng EPIX, mỗi người 5 bài/ngày. Kho Kỳ Tích tạm dừng: không ai được giao, không có chỉ tiêu.
 // Đổi người hoặc chỉ tiêu thì sửa 2 hằng này VÀ 2 hằng cùng tên trong supabase/functions/lich-zalo/index.ts.
-export const KPI_THREADS = { epix: 5, kytich: 15 }
-export const NGUOI_THREADS = { epix: /(^|\s)(an|châu)$/i, kytich: /(^|\s)quyên$/i }
+export const KPI_THREADS = { epix: 5, kytich: 0 }
+export const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
 export function threadsLink(raw) {
   // Nhận cả khi dán kèm chữ khác, link có đuôi ?xmt=..., /media, chữ hoa ở tên miền
   const t = String(raw || '').trim()
@@ -34,7 +34,7 @@ const LINK_SAI = 'Link chưa đúng. Trên Threads bấm dấu ba chấm của b
 // 02/12 (SQL 027): 2 kênh dùng chung bảng kho. Ai đăng kênh nào, bao nhiêu bài: NGUOI_THREADS và KPI_THREADS ở trên.
 const KENH = {
   epix: { ten: 'Kho bài EPIX', kpi: KPI_THREADS.epix, rieng: true },
-  kytich: { ten: 'Kho bài Kỳ Tích', kpi: KPI_THREADS.kytich, rieng: true },
+  kytich: { ten: 'Kho bài Kỳ Tích', kpi: KPI_THREADS.kytich },
 }
 export default function KhoBai({ me, kenh = 'epix' }) {
   const K = KENH[kenh] || KENH.epix
@@ -180,7 +180,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
         <details className="kho-hd" open={me.role !== 'admin'}>
           <summary><b>Hướng dẫn đăng</b> (đọc trước khi đăng)</summary>
           {kenh === 'kytich' ? <>
-            <p><b>Chỉ tiêu: {K.kpi} bài mỗi ngày</b>, đăng bằng nick Threads thật của Quyên.</p>
+            <p><b>Kho này đang tạm dừng</b>. Từ 25/12 cả team đăng bài ở kho EPIX.</p>
             <ol>
               <li>Trước bài đầu tiên, thêm vào phần giới thiệu hồ sơ Threads: <b>Làm ở Aptis Kỳ Tích</b>.</li>
               <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>
@@ -192,7 +192,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
               <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
             </ol>
           </> : <>
-            <p><b>Chỉ tiêu: An và Châu mỗi người {K.kpi} bài mỗi ngày</b>, đăng bằng nick Threads của mình. Bài đã chia sẵn cho từng người nên không lo đăng trùng.</p>
+            <p><b>Chỉ tiêu: An, Châu, Quyên mỗi người {K.kpi} bài mỗi ngày</b>, đăng bằng nick Threads của mình. Bài đã chia sẵn cho từng người nên không lo đăng trùng.</p>
             <ol>
               <li>Trước bài đầu tiên, sửa phần giới thiệu của hồ sơ thành <b>Làm ở EPIX TOEIC</b>, ô liên kết để <b>https://epixtoeic.vn</b>.</li>
               <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>

@@ -50,8 +50,8 @@ function Copy({ text }) {
 
 // Tab Threads (Thiện 25/11): kho bài EPIX đăng tay ở trên; báo cáo tool đăng bài Kỳ Tích cũ ẩn đi
 // (chỉ ẩn giao diện, dữ liệu và bot giữ nguyên). Quản lý vẫn mở xem được ở cuối trang.
-// 2 kho, EPIX (An, Châu) và Kỳ Tích (Quyên, từ 25/12). Nhớ kênh đã chọn trên máy; lần đầu Quyên mở thì vào kho Kỳ Tích.
-const KENH_KEY = 'threads-kenh-2512' // đổi khoá 25/12 để máy An quên lựa chọn cũ, mở vào kho EPIX
+// 2 kho, EPIX (An, Châu, Quyên) và Kỳ Tích (tạm dừng từ 25/12). Nhớ kênh đã chọn trên máy, mặc định EPIX.
+const KENH_KEY = 'threads-kenh-epix' // đổi khoá 25/12 để các máy quên lựa chọn cũ, mở vào kho EPIX
 export default function Threads({ me }) {
   const [old, setOld] = useState(false)
   const [kenh, setKenhRaw] = useState(() => {
@@ -61,10 +61,10 @@ export default function Threads({ me }) {
   const setKenh = (v) => { setKenhRaw(v); try { localStorage.setItem(KENH_KEY, v) } catch { /* bỏ qua */ } }
   return (
     <>
-      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? `Kho bài Kỳ Tích Quyên đăng tay, ${KPI_THREADS.kytich} bài/ngày` : `Kho bài EPIX An và Châu đăng tay, mỗi người ${KPI_THREADS.epix} bài/ngày`}</div></div></div>
+      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? 'Kho bài Kỳ Tích đang tạm dừng' : `Kho bài EPIX An, Châu, Quyên đăng tay, mỗi người ${KPI_THREADS.epix} bài/ngày`}</div></div></div>
       <div className="seg" style={{ marginBottom: 12 }}>
-        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (An, Châu)</button>
-        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (Quyên)</button>
+        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (An, Châu, Quyên)</button>
+        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (tạm dừng)</button>
       </div>
       <KhoBai key={kenh} me={me} kenh={kenh} />
       {kenh === 'kytich' && <BaiKyTich me={me} />}

@@ -64,9 +64,10 @@ const ghi = (loai: string, slot: string, trang_thai: string, ghi_chu?: string) =
 
 // ---- BAT DAU threadsDang ----
 // Bài Threads EPIX đã đăng (kho bài tab Threads, bảng threads_kho_dang): chỉ tính bài có link hợp lệ, trùng link tính 1 (Thiện chốt 25/11).
-// 25/12 (Thiện chốt): An và Châu đăng EPIX, mỗi người 5 bài/ngày; Quyên đăng Kỳ Tích 15 bài/ngày. Giữ giống KPI_THREADS, NGUOI_THREADS ở KhoBai.jsx.
-const KPI_THREADS = { epix: 5, kytich: 15 }
-const NGUOI_THREADS = { epix: /(^|\s)(an|châu)$/i, kytich: /(^|\s)quyên$/i }
+// 25/12 (Thiện chốt): An, Châu, Quyên đều đăng EPIX, mỗi người 5 bài/ngày. Kho Kỳ Tích tạm dừng: không ai được giao, không có chỉ tiêu.
+// Giữ giống KPI_THREADS, NGUOI_THREADS ở KhoBai.jsx.
+const KPI_THREADS = { epix: 5, kytich: 0 }
+const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
 function threadsLink(raw: string | null) {
   const t = String(raw || '').trim()
   const m = t.match(/threads\.(?:com|net)\/@([A-Za-z0-9._]{1,40})\/post\/([A-Za-z0-9_-]{5,40})(?![A-Za-z0-9_-])/i)

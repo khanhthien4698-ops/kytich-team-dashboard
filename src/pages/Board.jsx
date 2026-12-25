@@ -8,7 +8,7 @@ import { initials, greet, shortName } from '../components/ui.jsx'
 import Affiliate from '../components/Affiliate.jsx'
 import { TeamSchedule } from '../components/Schedule.jsx'
 import Progress from '../components/Progress.jsx'
-import { threadsLink, KPI_THREADS } from '../components/KhoBai.jsx'
+import { threadsLink, KPI_THREADS, NGUOI_THREADS } from '../components/KhoBai.jsx'
 import KpiEpix from '../components/KpiEpix.jsx'
 import DoanhSo from '../components/DoanhSo.jsx'
 
@@ -166,8 +166,8 @@ export default function Board({ me, onOpen }) {
                 <div className="pnum"><div className="lbl">Bài seeding</div><div className="v">{s.a}<small> / {s.b}</small></div></div>
                 <div className="pnum"><div className="lbl">Còn phải trả lời</div><div className="v">{leftOf(m)}<small> · đã trả lời {s.c}</small></div></div>
                 <div className="pnum"><div className="lbl">Điểm bot 7 ngày</div><div className="v">{a ? '★ ' + a.toFixed(1).replace('.', ',') : '—'}</div></div>
-                {(/châu/i.test(m.name) || th.epix[m.id] > 0) && <div className={'pnum th' + ((th.epix[m.id] || 0) >= KPI_THREADS ? ' full' : '')}><div className="lbl">Threads EPIX</div><div className="v">{th.epix[m.id] || 0}<small> / {KPI_THREADS}</small></div></div>}
-                {(/(^|\s)(an|quyên)$/i.test(m.name.trim()) || th.kt[m.id] > 0) && <div className={'pnum th' + ((th.kt[m.id] || 0) >= KPI_THREADS ? ' full' : '')}><div className="lbl">Threads Kỳ Tích</div><div className="v">{th.kt[m.id] || 0}<small> / {KPI_THREADS}</small></div></div>}
+                {(NGUOI_THREADS.epix.test(m.name.trim()) || th.epix[m.id] > 0) && <div className={'pnum th' + ((th.epix[m.id] || 0) >= KPI_THREADS.epix ? ' full' : '')}><div className="lbl">Threads EPIX</div><div className="v">{th.epix[m.id] || 0}<small> / {KPI_THREADS.epix}</small></div></div>}
+                {(NGUOI_THREADS.kytich.test(m.name.trim()) || th.kt[m.id] > 0) && <div className={'pnum th' + ((th.kt[m.id] || 0) >= KPI_THREADS.kytich ? ' full' : '')}><div className="lbl">Threads Kỳ Tích</div><div className="v">{th.kt[m.id] || 0}{NGUOI_THREADS.kytich.test(m.name.trim()) && <small> / {KPI_THREADS.kytich}</small>}</div></div>}
               </div>
               <div className="pfoot">
                 <span>7 ngày</span>

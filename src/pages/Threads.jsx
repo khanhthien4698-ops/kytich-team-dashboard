@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { sb, listMembers, getThreadsSeeding } from '../lib/api.js'
 import { vnToday, addDays, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
-import KhoBai, { threadsLink } from '../components/KhoBai.jsx'
+import KhoBai, { threadsLink, KPI_THREADS, NGUOI_THREADS } from '../components/KhoBai.jsx'
 
 // Mục Threads (cả team xem, chỉ bot ghi): báo cáo của tool đăng bài Threads trên máy Thiện.
 // Bot đẩy file bao-cao/<ngày>.json lên bảng threads_reports sau mỗi lượt 15 phút (scripts/bot.mjs threads-day).
@@ -50,21 +50,21 @@ function Copy({ text }) {
 
 // Tab Threads (Thiện 25/11): kho bài EPIX đăng tay ở trên; báo cáo tool đăng bài Kỳ Tích cũ ẩn đi
 // (chỉ ẩn giao diện, dữ liệu và bot giữ nguyên). Quản lý vẫn mở xem được ở cuối trang.
-// 02/12: 2 kho, EPIX (Châu) và Kỳ Tích (An). Nhớ kênh đã chọn trên máy; lần đầu An mở thì vào kho Kỳ Tích.
-const KENH_KEY = 'threads-kenh'
+// 2 kho, EPIX (An, Châu) và Kỳ Tích (Quyên, từ 25/12). Nhớ kênh đã chọn trên máy; lần đầu Quyên mở thì vào kho Kỳ Tích.
+const KENH_KEY = 'threads-kenh-2512' // đổi khoá 25/12 để máy An quên lựa chọn cũ, mở vào kho EPIX
 export default function Threads({ me }) {
   const [old, setOld] = useState(false)
   const [kenh, setKenhRaw] = useState(() => {
     try { const v = localStorage.getItem(KENH_KEY); if (v === 'epix' || v === 'kytich') return v } catch { /* bỏ qua */ }
-    return /(^|\s)(an|quyên)$/i.test((me.name || '').trim()) ? 'kytich' : 'epix'
+    return NGUOI_THREADS.kytich.test((me.name || '').trim()) ? 'kytich' : 'epix'
   })
   const setKenh = (v) => { setKenhRaw(v); try { localStorage.setItem(KENH_KEY, v) } catch { /* bỏ qua */ } }
   return (
     <>
-      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? 'Kho bài Kỳ Tích An và Quyên đăng tay, mỗi người 15 bài/ngày' : 'Kho bài EPIX đăng tay, chỉ tiêu 15 bài/ngày'}</div></div></div>
+      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'kytich' ? `Kho bài Kỳ Tích Quyên đăng tay, ${KPI_THREADS.kytich} bài/ngày` : `Kho bài EPIX An và Châu đăng tay, mỗi người ${KPI_THREADS.epix} bài/ngày`}</div></div></div>
       <div className="seg" style={{ marginBottom: 12 }}>
-        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (Châu)</button>
-        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (An, Quyên)</button>
+        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (An, Châu)</button>
+        <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (Quyên)</button>
       </div>
       <KhoBai key={kenh} me={me} kenh={kenh} />
       {kenh === 'kytich' && <BaiKyTich me={me} />}

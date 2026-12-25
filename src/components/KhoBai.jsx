@@ -7,7 +7,6 @@ import { useToast } from '../App.jsx'
 // Nội dung: bảng threads_kho_bai (bot nạp bằng scripts/bot.mjs threads-kho). Đã đăng: bảng threads_kho_dang.
 // Ảnh: bucket riêng tư threads-kho, xem qua link ký tạm 1 giờ.
 
-const KPI = KPI_THREADS
 const LOW = 30
 const PAGE = 10
 const SHOW_MAX = 50 // bảng luôn đầy tối đa 50 bài, đăng hoặc bỏ qua thì bài trong kho dự trữ tự lên thay (Thiện 25/11)
@@ -16,7 +15,10 @@ const LOAI = { meo: 'Mẹo', 'do-cau': 'Đố câu', 'tu-vung': 'Từ vựng', h
 const vnDate = (ts) => !ts ? vnToday() : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
 // Link bài Threads bắt buộc (Thiện chốt 25/11): threads.com hoặc threads.net, dạng /@nick/post/MÃ.
 // Bỏ phần sau dấu ? và #, đưa về một dạng chuẩn để so trùng (cùng MÃ = cùng bài).
-export const KPI_THREADS = 15
+// 25/12 (Thiện chốt): An chuyển sang đăng EPIX cùng Châu, mỗi người 5 bài/ngày; Quyên giữ kho Kỳ Tích 15 bài/ngày.
+// Đổi người hoặc chỉ tiêu thì sửa 2 hằng này VÀ 2 hằng cùng tên trong supabase/functions/lich-zalo/index.ts.
+export const KPI_THREADS = { epix: 5, kytich: 15 }
+export const NGUOI_THREADS = { epix: /(^|\s)(an|châu)$/i, kytich: /(^|\s)quyên$/i }
 export function threadsLink(raw) {
   // Nhận cả khi dán kèm chữ khác, link có đuôi ?xmt=..., /media, chữ hoa ở tên miền
   const t = String(raw || '').trim()
@@ -29,10 +31,10 @@ export function threadsLink(raw) {
 const codeOf = (link) => { const m = (link || '').match(/\/(post|share)\/([A-Za-z0-9_-]+)$/); return m ? m[1] + ':' + m[2] : null }
 const LINK_SAI = 'Link chưa đúng. Trên Threads bấm dấu ba chấm của bài, chọn Sao chép liên kết rồi dán lại'
 
-// 02/12 (SQL 027): 2 kênh dùng chung kho. 'epix' = Châu, chỉ tiêu 15/ngày; 'kytich' = An đăng tay Kỳ Tích, chưa có chỉ tiêu.
+// 02/12 (SQL 027): 2 kênh dùng chung bảng kho. Ai đăng kênh nào, bao nhiêu bài: NGUOI_THREADS và KPI_THREADS ở trên.
 const KENH = {
-  epix: { ten: 'Kho bài EPIX', kpi: KPI_THREADS },
-  kytich: { ten: 'Kho bài Kỳ Tích', kpi: KPI_THREADS, rieng: true }, // 07/12: An + Quyên chung kho, mỗi người 15/ngày
+  epix: { ten: 'Kho bài EPIX', kpi: KPI_THREADS.epix, rieng: true },
+  kytich: { ten: 'Kho bài Kỳ Tích', kpi: KPI_THREADS.kytich, rieng: true },
 }
 export default function KhoBai({ me, kenh = 'epix' }) {
   const K = KENH[kenh] || KENH.epix
@@ -66,12 +68,11 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   useEffect(() => { load() }, [load])
 
   const byMa = useMemo(() => Object.fromEntries(dang.map((x) => [x.ma, x])), [dang])
-  // 08/12: kho Kỳ Tích chia hẳn bài cho 2 người, khỏi đăng trùng nhau: stt lẻ cho An, stt chẵn cho Quyên.
-  const ktAn = Object.keys(names).find((id) => /(^|\s)an$/i.test(names[id]))
-  const ktQuyen = Object.keys(names).find((id) => /(^|\s)quyên$/i.test(names[id]))
-  const chuBai = (x) => !K.rieng ? null : (x.stt ?? 0) % 2 === 1 ? ktAn : ktQuyen
-  const xemRieng = K.rieng && me.role !== 'admin' && (me.id === ktAn || me.id === ktQuyen)
-  const queue = useMemo(() => (bai || []).filter((x) => !byMa[x.ma] && (!xemRieng || chuBai(x) === me.id)), [bai, byMa, xemRieng, ktAn, ktQuyen, me.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // 08/12: chia hẳn bài theo stt cho từng người trong kênh, khỏi đăng trùng nhau (1 người thì nhận hết).
+  const nguoi = useMemo(() => Object.keys(names).filter((id) => NGUOI_THREADS[kenh]?.test((names[id] || '').trim())).sort((a, b) => names[a].localeCompare(names[b])), [names, kenh])
+  const chuBai = (x) => !K.rieng || !nguoi.length ? null : nguoi[(x.stt ?? 0) % nguoi.length]
+  const xemRieng = K.rieng && me.role !== 'admin' && nguoi.includes(me.id)
+  const queue = useMemo(() => (bai || []).filter((x) => !byMa[x.ma] && (!xemRieng || chuBai(x) === me.id)), [bai, byMa, xemRieng, nguoi, me.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Dòng không có link = bài đã bấm "Bỏ qua" (từ 25/11 "Đã đăng" luôn bắt buộc link)
   const posted = useMemo(() => dang.filter((x) => x.link && vnDate(x.luc) === date).sort((a, b) => a.luc.localeCompare(b.luc)), [dang, date])
   const skipped = useMemo(() => dang.filter((x) => !x.link && vnDate(x.luc) === date).sort((a, b) => b.luc.localeCompare(a.luc)), [dang, date])
@@ -167,8 +168,8 @@ export default function KhoBai({ me, kenh = 'epix' }) {
           </div>
         </div>
         {K.kpi ? <>
-        <div className="kho-kpi"><b>{n}</b>/{K.rieng && !mineOnly ? K.kpi * Math.max(1, per.length) : K.kpi} bài{mineOnly ? ' của bạn' : ''}{n >= (K.rieng && !mineOnly ? K.kpi * Math.max(1, per.length) : K.kpi) && <span className="chip ok">Đủ chỉ tiêu</span>}</div>
-        <div className={'bar' + (n >= K.kpi ? ' full' : '')}><span style={{ width: Math.min(100, Math.round((n / (K.rieng && !mineOnly ? K.kpi * Math.max(1, per.length) : K.kpi)) * 100)) + '%' }} /></div>
+        <div className="kho-kpi"><b>{n}</b>/{K.rieng && !mineOnly ? K.kpi * Math.max(1, nguoi.length) : K.kpi} bài{mineOnly ? ' của bạn' : ''}{n >= (K.rieng && !mineOnly ? K.kpi * Math.max(1, nguoi.length) : K.kpi) && <span className="chip ok">Đủ chỉ tiêu</span>}</div>
+        <div className={'bar' + (n >= K.kpi ? ' full' : '')}><span style={{ width: Math.min(100, Math.round((n / (K.rieng && !mineOnly ? K.kpi * Math.max(1, nguoi.length) : K.kpi)) * 100)) + '%' }} /></div>
         </> : <div className="kho-kpi"><b>{n}</b> bài <span className="mini">(chưa có chỉ tiêu)</span></div>}
         {noLink > 0 && <div className="mini"><span className="chip warn">{noLink} bài chưa có link</span> chưa được tính, dán link ở mục bài đã đăng bên dưới.</div>}
         {per.length > 0 && <div className="mini">{per.map(([id, k]) => `${names[id] || '?'}: ${k}${K.rieng ? '/' + K.kpi : ''} bài`).join(' · ')}</div>}
@@ -179,7 +180,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
         <details className="kho-hd" open={me.role !== 'admin'}>
           <summary><b>Hướng dẫn đăng</b> (đọc trước khi đăng)</summary>
           {kenh === 'kytich' ? <>
-            <p><b>Chỉ tiêu: mỗi người 15 bài mỗi ngày</b>, đăng bằng nick Threads thật của mình. An và Quyên dùng chung kho này: bài nào đã có người bấm "Đã đăng" thì tự rời bảng, người kia không đăng trùng.</p>
+            <p><b>Chỉ tiêu: {K.kpi} bài mỗi ngày</b>, đăng bằng nick Threads thật của Quyên.</p>
             <ol>
               <li>Trước bài đầu tiên, thêm vào phần giới thiệu hồ sơ Threads: <b>Làm ở Aptis Kỳ Tích</b>.</li>
               <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>
@@ -191,16 +192,16 @@ export default function KhoBai({ me, kenh = 'epix' }) {
               <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
             </ol>
           </> : <>
-            <p><b>Chỉ tiêu: 15 bài mỗi ngày</b>, đăng bằng nick Threads của Châu.</p>
+            <p><b>Chỉ tiêu: An và Châu mỗi người {K.kpi} bài mỗi ngày</b>, đăng bằng nick Threads của mình. Bài đã chia sẵn cho từng người nên không lo đăng trùng.</p>
             <ol>
-              <li>Trước bài đầu tiên, thêm vào phần giới thiệu của hồ sơ: <b>Làm ở EPIX TOEIC</b>.</li>
+              <li>Trước bài đầu tiên, sửa phần giới thiệu của hồ sơ thành <b>Làm ở EPIX TOEIC</b>, ô liên kết để <b>https://epixtoeic.vn</b>.</li>
               <li>Mỗi bài: chép chữ, tải đúng ảnh đi kèm rồi đăng. Đăng xong, dán link bài Threads vào ô bên dưới bài rồi bấm "Đã đăng". Phải có link thì bài mới được tính vào chỉ tiêu. Bấm xong, bài chuyển xuống mục "Bài đã đăng hôm nay", bình luận vẫn chép được ở đó.</li>
               <li>Đăng rải từ sáng tới tối, mỗi bài cách nhau khoảng 45-60 phút. Đừng đăng dồn.</li>
               <li>Bài có "Bình luận đầu": đăng bài xong thì tự bình luận câu đó ngay, kèm ảnh bình luận (nút "Tải ảnh bình luận").</li>
               <li>Bài nào thấy không ổn thì bấm "Bỏ qua", bài đó rời bảng và bài khác trong kho tự lên thay.</li>
-              <li>Ai comment thì trả lời bằng lời của Châu. Hỏi về EPIX mà không chắc thì hỏi Thiện, đừng đoán.</li>
+              <li>Ai comment thì trả lời bằng lời của mình. Hỏi về EPIX mà không chắc thì hỏi Thiện, đừng đoán.</li>
               <li>Không dùng nick phụ hay nhờ nick ảo vào thích, comment bài của mình.</li>
-              <li>Được sửa chữ cho hợp giọng Châu. Không thêm chuyện chưa xảy ra (điểm thi, đã đậu...).</li>
+              <li>Được sửa chữ cho hợp giọng của mình. Không thêm chuyện chưa xảy ra (điểm thi, đã đậu...).</li>
               <li>Thấy Threads cảnh báo, hạn chế nick hoặc lượt xem tụt hẳn thì dừng và báo Thiện.</li>
             </ol>
           </>}

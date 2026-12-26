@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import * as api from '../lib/api.js'
 import { vnToday, addDays, rangeDays, ddmm, weekday, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
-import { KIND_SHORT as KIND, targetToday } from './Today.jsx'
+import { KIND_SHORT as KIND, targetToday, POST_GROUPS, TARGET_FROM } from './Today.jsx'
 import Review, { isBad } from '../components/Review.jsx'
 import { initials, greet, shortName } from '../components/ui.jsx'
 import Affiliate from '../components/Affiliate.jsx'
@@ -58,7 +58,7 @@ export default function Board({ me, onOpen }) {
       const from = start < yday ? start : yday
       const [ms, rs, d, reviews, targets, freeIdeas, skipped, reports, market] = await Promise.all([
         api.listMembers(), api.listRoutines(), api.getRange(from, today), api.listReviewsSince(from),
-        api.listActiveTargets(today), api.countFreeIdeas(), api.listSkippedIdeasSince(today + 'T00:00:00+07:00'),
+        api.listOpenTargets(POST_GROUPS, TARGET_FROM), api.countFreeIdeas(), api.listSkippedIdeasSince(today + 'T00:00:00+07:00'),
         me.role === 'admin' ? api.listReports(addDays(today, -13), today) : Promise.resolve([]),
         api.listMarketReports(7),
       ])
@@ -68,11 +68,13 @@ export default function Board({ me, onOpen }) {
       setExtra({ targets, freeIdeas, skipped, reports: reports.filter((r) => !r.member_id), market })
       // KPI Threads EPIX (Thiện chốt 25/11): chỉ đếm bài có link hợp lệ; chưa tính vào % ngày
       // 02/12: tách kênh EPIX (Châu, x/15) và Kỳ Tích (An: bài trong kho Kỳ Tích + bài ngoài kho, trùng link tính 1)
-      const [{ data: kd }, ktKho, ktTay] = await Promise.all([
+      const [{ data: kd }, ktTay] = await Promise.all([
         api.sb.from('threads_kho_dang').select('ma,member_id,luc,link').gte('luc', addDays(today, -1) + 'T17:00:00Z'),
-        api.sb.from('threads_kho_bai').select('ma').eq('kenh', 'kytich'),
         api.sb.from('threads_kt_dang').select('member_id,luc,link').gte('luc', addDays(today, -1) + 'T17:00:00Z'),
       ])
+      // Chỉ hỏi kênh của các bài vừa đăng, không tải cả kho mỗi lần
+      const maDang = [...new Set((kd || []).map((x) => x.ma))]
+      const ktKho = maDang.length ? await api.sb.from('threads_kho_bai').select('ma').eq('kenh', 'kytich').in('ma', maDang) : { data: [] }
       const ktMa = new Set((ktKho.data || []).map((x) => x.ma))
       const vn = (ts) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
       const homNay = (x) => x.luc && vn(x.luc) === today && threadsLink(x.link)
@@ -86,7 +88,8 @@ export default function Board({ me, onOpen }) {
 
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    const t = setInterval(load, 60000)
+    // 26/12: 5 phút/lần và chỉ khi đang mở xem (trước là 60 giây, kể cả tab ẩn, làm vượt băng thông Supabase). Quay lại tab thì tải ngay.
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 5 * 60 * 1000)
     const f = () => document.visibilityState === 'visible' && load()
     document.addEventListener('visibilitychange', f)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', f) }

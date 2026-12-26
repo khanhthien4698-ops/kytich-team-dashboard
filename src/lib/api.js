@@ -139,13 +139,20 @@ export const listPostsRange = (from, to) =>
 export const listTargets = (from, to) =>
   q(sb.from('seed_targets').select('*').gte('date', from).lte('date', to).order('created_at'))
 // Bài cần comment không hết hạn theo ngày: lấy mọi bài còn mở + bài đã comment/bỏ qua 14 ngày gần nhất
-export async function listActiveTargets(today) {
-  const [open, recent] = await Promise.all([
-    q(sb.from('seed_targets').select('*').in('status', ['new', 'taken']).order('created_at', { ascending: false })),
-    q(sb.from('seed_targets').select('*').in('status', ['commented', 'skipped']).gte('date', addDays(today, -14)).order('created_at', { ascending: false })),
+// 26/12: lọc group + ngày ngay ở máy chủ. Trước đó tải cả bài của group đã bỏ về rồi mới lọc, góp phần làm vượt băng thông Supabase.
+export async function listActiveTargets(today, groups, from) {
+  const t = () => sb.from('seed_targets').select('*').in('group_name', groups).gte('date', from)
+  const from14 = addDays(today, -14)
+  const [open, commented, skipped] = await Promise.all([
+    q(t().in('status', ['new', 'taken']).order('created_at', { ascending: false })),
+    q(t().eq('status', 'commented').gte('date', from14).gte('taken_at', today + 'T00:00:00+07:00').order('created_at', { ascending: false })),
+    q(t().eq('status', 'skipped').gte('date', from14).order('created_at', { ascending: false })),
   ])
-  return [...open, ...recent]
+  return [...open, ...commented, ...skipped]
 }
+// Bảng tổng chỉ đếm bài còn mở nên chỉ lấy vài cột
+export const listOpenTargets = (groups, from) =>
+  qAll(() => sb.from('seed_targets').select('id,date,group_name,status,assigned_to,taken_by').in('group_name', groups).gte('date', from).in('status', ['new', 'taken']).order('id'))
 export async function takeTarget(id) {
   const ok = await q(sb.rpc('take_target', { p_target: id }))
   if (!ok) throw new Error('Cơ hội này vừa có người khác nhận rồi.')

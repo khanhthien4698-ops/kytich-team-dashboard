@@ -128,7 +128,7 @@ function seed() {
   const threads_kho_bai = Array.from({ length: 34 }, (_, i) => {
     const ng = i < 12 ? addDays(today, -1) : today, stt = i < 12 ? i + 1 : i - 11
     const ma = `C-${ng.replace(/-/g, '')}-${String(stt).padStart(2, '0')}`
-    return { ma, ngay_goi_y: ng, stt, loai: loai[i % 5], chu: `Mẹo TOEIC Part ${(i % 7) + 1}: đọc câu hỏi trước khi nghe, gạch từ khoá rồi mới chọn đáp án.\n\nBạn hay sai ở part nào nhất?`, binh_luan_dau: i % 3 ? null : 'Đề luyện miễn phí ở web EPIX, link trong bio nha', anh: ma + '.png' }
+    return { ma, kenh: 'epix', ngay_goi_y: ng, stt, loai: loai[i % 5], chu: `Mẹo TOEIC Part ${(i % 7) + 1}: đọc câu hỏi trước khi nghe, gạch từ khoá rồi mới chọn đáp án.\n\nBạn hay sai ở part nào nhất?`, binh_luan_dau: i % 3 ? null : 'Đề luyện miễn phí ở web EPIX, link trong bio nha', anh: ma + '.png' }
   })
   const threads_kho_dang = [...threads_kho_bai.slice(0, 10), ...threads_kho_bai.slice(10, 15)].map((b, i) => ({ ma: b.ma, member_id: staff[1].id, luc: new Date(Date.now() - (i < 10 ? 864e5 : 0) - i * 6e5).toISOString(), link: i % 2 ? null : 'https://www.threads.com/@demo/post/DEMO' + i + 'xyz' }))
   // KPI EPIX: số web từ 3 ngày trước, group Zalo/FB nhập 2 ngày
@@ -154,6 +154,7 @@ class Query {
   order(c, o = {}) { this.orders.push([c, o.ascending !== false]); return this }
   like(c, v) { const re = new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); this.filters.push((r) => re.test(r[c] || '')); return this }
   limit() { return this }
+  range(a, b) { this._r = [a, b]; return this }
   insert(p) { this.op = 'insert'; this.payload = p; return this }
   update(p) { this.op = 'update'; this.payload = p; return this }
   upsert(p, o = {}) { this.op = 'upsert'; this.payload = p; this.conflict = (o.onConflict || 'id').split(','); return this }
@@ -186,6 +187,7 @@ class Query {
       out = rows.filter(match)
       db[this.t] = rows.filter((r) => !match(r))
     }
+    if (this._r) out = out.slice(this._r[0], this._r[1] + 1)
     out = out.map((r) => ({ ...r }))
     if (this._one) return { data: out[0] ?? null, error: null }
     return { data: out, error: null }

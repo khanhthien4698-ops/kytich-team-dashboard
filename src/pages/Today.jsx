@@ -52,7 +52,7 @@ export default function Today({ me, hasNav, viewId, onView }) {
     try {
       const [ms, rs, day, pool, gs, targets, yday, yrev, fb, hist, teamPosts, th] = await Promise.all([
         api.listMembers(), api.listRoutines(whoId), api.getDay(whoId, t), api.listIdeaPool(t), api.listGroups(),
-        api.listActiveTargets(t), api.getDay(whoId, y), api.listReviewsSince(y), api.getFeedback(whoId, y),
+        api.listActiveTargets(t, POST_GROUPS, TARGET_FROM), api.getDay(whoId, y), api.listReviewsSince(y), api.getFeedback(whoId, y),
         api.listPostsRange(addDays(t, -14), y), api.listPostsRange(addDays(t, -7), t), api.getThreadsSeeding(t),
       ])
       setMembers(ms)

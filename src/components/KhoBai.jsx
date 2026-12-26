@@ -55,9 +55,10 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   const [busy, setBusy] = useState(null)
   const asked = useRef(new Set())
 
-  const load = useCallback(async () => {
+  const khoRef = useRef(null) // bài trong kho đã tải: bấm Đã đăng / Bỏ qua thì chỉ tải lại danh sách đã đăng (26/12, đỡ băng thông)
+  const load = useCallback(async (lai = true) => {
     const [b, d, m, t] = await Promise.all([
-      sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh,anh2,anh_bl,nguon,binh_luan_cheo').eq('kenh', kenh).order('ma').limit(2000),
+      !lai && khoRef.current ? { data: khoRef.current } : sb.from('threads_kho_bai').select('ma,ngay_goi_y,stt,loai,chu,binh_luan_dau,anh,anh2,anh_bl,nguon,binh_luan_cheo').eq('kenh', kenh).order('ma').limit(2000),
       sb.from('threads_kho_dang').select('ma,member_id,luc,link').limit(5000),
       sb.from('members').select('id,name'),
       kenh === 'epix' ? sb.from('threads_kt_dang').select('id,member_id,luc,link').gte('luc', TAY_EPIX_TU).order('luc').limit(5000) : { data: [] },
@@ -68,12 +69,13 @@ export default function KhoBai({ me, kenh = 'epix' }) {
       if (/threads_kho_bai|schema cache|does not exist/i.test(b.error.message)) return setBai(false)
       notify(b.error.message, true); return setBai(null)
     }
+    khoRef.current = b.data || []
     setBai(b.data || [])
     const mine = new Set((b.data || []).map((x) => x.ma))
     setDang((d.data || []).filter((x) => mine.has(x.ma)))
     setNames(Object.fromEntries((m.data || []).map((x) => [x.id, x.name])))
   }, [notify, kenh])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { khoRef.current = null; load() }, [load])
 
   const byMa = useMemo(() => Object.fromEntries(dang.map((x) => [x.ma, x])), [dang])
   // 08/12: chia hẳn bài theo stt cho từng người trong kênh, khỏi đăng trùng nhau (1 người thì nhận hết).
@@ -119,7 +121,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     if (error) return notify(dupMsg(error), true)
     setLinks((l) => { const c = { ...l }; delete c[x.ma]; return c })
     if (date !== today) setDate(today)
-    notify('Đã ghi đăng bài ' + x.ma); load()
+    notify('Đã ghi đăng bài ' + x.ma); load(false)
   }
   const ghiTay = async (e) => {
     e.preventDefault()
@@ -133,14 +135,14 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     if (error) return notify(/duplicate|unique/i.test(error.message) ? 'Link này đã ghi rồi' : /check constraint/i.test(error.message) ? LINK_SAI : error.message, true)
     setLinkTay('')
     if (date !== today) setDate(today)
-    notify('Đã ghi link bài Threads'); load()
+    notify('Đã ghi link bài Threads'); load(false)
   }
   const xoaTay = async (p) => {
     setBusy(p.id)
     const { error } = await sb.from('threads_kt_dang').delete().eq('id', p.id)
     setBusy(null)
     if (error) return notify(error.message, true)
-    notify('Đã xoá link'); load()
+    notify('Đã xoá link'); load(false)
   }
   const skip = async (x) => {
     setBusy(x.ma)
@@ -148,14 +150,14 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     setBusy(null)
     if (error) return notify(dupMsg(error), true)
     if (date !== today) setDate(today)
-    notify('Đã bỏ bài ' + x.ma + ' khỏi bảng'); load()
+    notify('Đã bỏ bài ' + x.ma + ' khỏi bảng'); load(false)
   }
   const undo = async (p) => {
     setBusy(p.ma)
     const { error } = await sb.from('threads_kho_dang').delete().eq('ma', p.ma)
     setBusy(null)
     if (error) return notify(error.message, true)
-    notify('Bài đã về lại hàng chờ'); load()
+    notify('Bài đã về lại hàng chờ'); load(false)
   }
   const saveLink = async (p) => {
     const link = threadsLink(links[p.ma] ?? p.link)
@@ -165,7 +167,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
     const { error } = await sb.from('threads_kho_dang').update({ link }).eq('ma', p.ma)
     if (error) return notify(dupMsg(error), true)
     setLinks((l) => { const c = { ...l }; delete c[p.ma]; return c })
-    notify('Đã lưu link'); load()
+    notify('Đã lưu link'); load(false)
   }
   const canEdit = (p) => p.member_id === me.id || me.role === 'admin'
 

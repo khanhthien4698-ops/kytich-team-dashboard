@@ -573,7 +573,18 @@ async function main() {
     const today = vnToday()
     if (!existsSync(KHO_FILE)) die('Chưa có kho, chạy kho-build trước')
     const kho = JSON.parse(readFileSync(KHO_FILE, 'utf8'))
-    const all = await q(sb.from('seed_ideas').select('question,date,taken_by,skipped_at'))
+    // Supabase chỉ trả tối đa 1.000 dòng mỗi lượt: phải đọc hết từng trang. Trước 26/12 đọc thiếu nên mỗi lần chạy lại nạp trùng gần cả kho
+    // (133 nghìn dòng mà chỉ 3.530 câu khác nhau).
+    const { count: tong, error: loiDem } = await sb.from('seed_ideas').select('id', { count: 'exact', head: true })
+    if (loiDem || tong == null) die('Không đếm được kho ý tưởng, dừng để khỏi nạp trùng')
+    if (tong > 20000) return console.log(`OK: kho ý tưởng đang có ${tong} dòng (còn dòng trùng chưa dọn), không nạp thêm.`)
+    const all = []
+    for (let from = 0; ; from += 1000) {
+      const d = await q(sb.from('seed_ideas').select('question,date,taken_by,skipped_at').order('id').range(from, from + 999))
+      all.push(...d)
+      if (d.length < 1000) break
+    }
+    if (all.length < tong) die(`Chỉ đọc được ${all.length}/${tong} dòng kho ý tưởng, dừng để khỏi nạp trùng`)
     const usedOn = new Map()
     all.forEach((p) => { const k = normQ(p.question || ''); if (!usedOn.has(k) || usedOn.get(k) < p.date) usedOn.set(k, p.date) })
     const freeNow = all.filter((p) => !p.taken_by && !p.skipped_at).length

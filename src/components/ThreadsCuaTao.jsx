@@ -35,8 +35,6 @@ export default function ThreadsCuaTao() {
 
   const list = ds ? ds[loai] : []
   return (
-    <>
-    <div className="page-h"><div><h1>Thienbk</h1><div className="sub">Threads của riêng mày, chỉ mình mày thấy</div></div></div>
     <section className="card">
       <div className="seg" style={{ marginBottom: 10 }}>
         {Object.entries(MUC).map(([k, ten]) => (
@@ -69,6 +67,5 @@ export default function ThreadsCuaTao() {
         ))}
       </div>
     </section>
-    </>
   )
 }

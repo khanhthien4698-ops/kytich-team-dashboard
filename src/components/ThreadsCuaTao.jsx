@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../lib/api.js'
 import { useToast } from '../App.jsx'
+import { AnhBam, useAnhUrls, useTaiAnh } from './AnhKho.jsx'
+
+// Muse ghi tên ảnh trong Kho anh EPIX; nhiều ảnh thì ngăn bằng dấu ;
+const tach = (s) => String(s || '').split(';').map((t) => t.trim()).filter(Boolean)
 
 // Threads riêng của Thiện (28/12): Muse nạp bài để Thiện tự đăng và bài người khác kèm câu trả lời soạn sẵn.
 // Bảng threads_rieng (SQL 030), RLS chỉ Thiện đọc được, nhân viên không thấy.
@@ -34,6 +38,9 @@ export default function ThreadsCuaTao() {
   }
 
   const list = ds ? ds[loai] : []
+  const taiAnh = useTaiAnh()
+  const urls = useAnhUrls(list.flatMap((x) => [...tach(x.anh), ...tach(x.anh_bl)]))
+  const hinh = (s) => tach(s).some((n) => urls[n]) && <div className="th-anh">{tach(s).map((n) => <AnhBam key={n} name={n} url={urls[n]} onTai={taiAnh} />)}</div>
   return (
     <section className="card">
       <div className="seg" style={{ marginBottom: 10 }}>
@@ -50,9 +57,9 @@ export default function ThreadsCuaTao() {
             <div className="th-top">
               {x.tac_gia && <span className="chip">@{x.tac_gia}</span>}
               {x.dang_luc && <span className="mini">{x.dang_luc}</span>}
-              {x.anh && <span className="mini">ảnh: {x.anh}</span>}
               <span style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
                 <button className="btn ghost sm" onClick={() => chep(x.chu)}>Chép</button>
+                {tach(x.anh).map((n, i) => <button key={n} className="btn ghost sm" onClick={() => taiAnh(n)}>Tải ảnh{i ? ' ' + (i + 1) : ''}</button>)}
                 {x.link && <a href={x.link} target="_blank" rel="noreferrer">{loai === 'rep' ? 'Mở bài' : 'Bài gốc'} ↗</a>}
                 <button className="btn sm" onClick={() => danhDau(x.id, 'xong')}>{loai === 'rep' ? 'Đã rep' : 'Đã đăng'}</button>
                 <button className="btn ghost sm" onClick={() => danhDau(x.id, 'bo')}>Bỏ</button>
@@ -60,9 +67,11 @@ export default function ThreadsCuaTao() {
             </div>
             {x.trich && <div className="mini" style={{ margin: '4px 0' }}>Bài họ: {x.trich}</div>}
             <div className="th-text open">{x.chu}</div>
+            {hinh(x.anh)}
             {x.binh_luan_dau && (
-              <div className="th-reply"><b>Bình luận đầu:</b> {x.binh_luan_dau} <button className="btn ghost sm" onClick={() => chep(x.binh_luan_dau)}>Chép</button></div>
+              <div className="th-reply"><b>Bình luận đầu:</b> {x.binh_luan_dau} <button className="btn ghost sm" onClick={() => chep(x.binh_luan_dau)}>Chép</button>{tach(x.anh_bl).map((n) => <button key={n} className="btn ghost sm" onClick={() => taiAnh(n)}>Tải ảnh bình luận</button>)}</div>
             )}
+            {hinh(x.anh_bl)}
           </div>
         ))}
       </div>

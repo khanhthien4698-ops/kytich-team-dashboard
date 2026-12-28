@@ -966,3 +966,12 @@ button.aff-row:hover, .aff-row.on { background: var(--tint); }
 .kho-cheo-row { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
 .kho-cheo-row span { flex: 1; }
 .kho-cheo-row i { color: var(--muted); font-style: normal; font-size: 12px; }
+
+/* Ảnh bấm để tải (28/12) */
+.kho-anh-btn { border: 0; padding: 0; background: none; cursor: pointer; display: block; flex: none; }
+.kho-anh-cot { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.kho-anh-cot:empty { display: none; }
+.th-anh { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.th-anh:empty { display: none; }
+.th-anh .kho-img { width: 180px; max-height: 220px; }
+@media (max-width: 720px) { .kho-anh-btn { width: 100%; } .kho-anh-btn:has(.kho-img.sm) { width: auto; } }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { sb } from '../lib/api.js'
 import { vnToday, addDays, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
+import { AnhBam, useAnhUrls, useTaiAnh } from './AnhKho.jsx'
 
 // Kho bài Threads EPIX (Thiện yêu cầu 25/11 qua phiên 21): người đăng chép bài, tải ảnh, đăng tay rồi bấm "Đã đăng".
 // Nội dung: bảng threads_kho_bai (bot nạp bằng scripts/bot.mjs threads-kho). Đã đăng: bảng threads_kho_dang.
@@ -10,7 +11,8 @@ import { useToast } from '../App.jsx'
 const LOW = 30
 const PAGE = 10
 const SHOW_MAX = 50 // bảng luôn đầy tối đa 50 bài, đăng hoặc bỏ qua thì bài trong kho dự trữ tự lên thay (Thiện 25/11)
-const BUCKET = 'threads-kho'
+// Ảnh bình luận: bài Muse nạp (SQL 028) ghi tên ở cột anh_bl; bài bot nạp cũ lưu cố định <mã>-bl.jpg
+const anhBl = (x) => x.anh_bl || (x.binh_luan_dau && !x.nguon && /^(M|KT)-/.test(x.ma) ? x.ma + '-bl.jpg' : null)
 const LOAI = { meo: 'Mẹo', 'do-cau': 'Đố câu', 'tu-vung': 'Từ vựng', hoi: 'Hỏi', web: 'Giới thiệu web', 'hoi-dap': 'Hỏi', 'nhat-ky': 'Nhật ký', 'luyen-part': 'Luyện Part', 'chuan-dau-ra': 'Chuẩn đầu ra' }
 const vnDate = (ts) => !ts ? vnToday() : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
 // Link bài Threads bắt buộc (Thiện chốt 25/11): threads.com hoặc threads.net, dạng /@nick/post/MÃ.
@@ -49,11 +51,9 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   const [tay, setTay] = useState([]) // bài tự viết, chỉ có link (kênh EPIX)
   const [linkTay, setLinkTay] = useState('')
   const [names, setNames] = useState({})
-  const [urls, setUrls] = useState({})
   const [links, setLinks] = useState({})
   const [show, setShow] = useState(PAGE)
   const [busy, setBusy] = useState(null)
-  const asked = useRef(new Set())
 
   const khoRef = useRef(null) // bài trong kho đã tải: bấm Đã đăng / Bỏ qua thì chỉ tải lại danh sách đã đăng (26/12, đỡ băng thông)
   const load = useCallback(async (lai = true) => {
@@ -90,22 +90,11 @@ export default function KhoBai({ me, kenh = 'epix' }) {
   const board = queue.slice(0, SHOW_MAX)
   const shown = board.slice(0, show)
 
-  // Link ký tạm cho ảnh đang hiện (hàng chờ + đã đăng ngày đang xem)
-  useEffect(() => {
-    const need = [...shown, ...posted.map((p) => baiOf[p.ma]).filter(Boolean)].map((x) => x.anh).filter((p) => p && !asked.current.has(p))
-    if (!need.length || !sb.storage) return
-    need.forEach((p) => asked.current.add(p))
-    sb.storage.from(BUCKET).createSignedUrls([...new Set(need)], 3600).then(({ data }) => {
-      if (data) setUrls((u) => ({ ...u, ...Object.fromEntries(data.filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl])) }))
-    })
-  }, [shown, posted, baiOf])
-
+  // Link ký tạm cho ảnh đang hiện (hàng chờ + đã đăng ngày đang xem), gồm cả ảnh 2 và ảnh bình luận
+  const urls = useAnhUrls([...shown, ...posted.map((p) => baiOf[p.ma]).filter(Boolean)].flatMap((x) => [x.anh, x.anh2, anhBl(x)]))
   const copy = (text, what) => navigator.clipboard.writeText(text).then(() => notify('Đã chép ' + what), () => notify('Không chép được', true))
-  const download = async (x) => {
-    const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(x.anh, 600, { download: x.anh })
-    if (error || !data?.signedUrl) return notify('Không tải được ảnh', true)
-    const a = document.createElement('a'); a.href = data.signedUrl; a.download = x.anh; document.body.appendChild(a); a.click(); a.remove()
-  }
+  const taiAnh = useTaiAnh()
+  const download = (x) => taiAnh(x.anh)
   // Cùng 1 bài Threads không được ghi cho 2 bài trong kho
   const dupOf = (link, ma) => [...dang, ...tay].find((p) => (p.tay || p.ma !== ma) && codeOf(p.link) && codeOf(p.link) === codeOf(link))
   const dupTen = (d) => d.tay ? 'Link này đã ghi rồi' : `Link này đã ghi cho bài ${d.ma}`
@@ -254,7 +243,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
         <div className="th-list">
           {shown.map((x) => (
             <div key={x.ma} className="th-item kho-item">
-              {x.anh && (urls[x.anh] ? <a href={urls[x.anh]} target="_blank" rel="noreferrer"><img className="kho-img" src={urls[x.anh]} alt={'Ảnh bài ' + x.ma} loading="lazy" /></a> : <div className="kho-img ph" />)}
+              {(urls[x.anh] || urls[x.anh2]) && <div className="kho-anh-cot"><AnhBam name={x.anh} url={urls[x.anh]} onTai={taiAnh} /><AnhBam name={x.anh2} url={urls[x.anh2]} onTai={taiAnh} /></div>}
               <div className="kho-body">
                 <div className="th-top">
                   <b>{x.ma}</b>
@@ -264,6 +253,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
                 </div>
                 <div className="th-text open kho-chu">{x.chu}</div>
                 {x.binh_luan_dau && <div className="th-reply"><b>{x.loai === 'do-cau' ? 'Đáp án (bình luận sau 2-3 tiếng):' : 'Bình luận đầu (tự bình luận ngay sau khi đăng):'}</b> {x.binh_luan_dau}</div>}
+                {urls[anhBl(x)] && <div className="th-anh"><AnhBam name={anhBl(x)} url={urls[anhBl(x)]} onTai={taiAnh} /></div>}
                 {/* Bài Kỳ Tích kiểu mới (SQL 029): 4 bình luận chéo, mỗi cái kèm cặp xưng hô */}
                 {Array.isArray(x.binh_luan_cheo) && x.binh_luan_cheo.length > 0 && (
                   <div className="th-reply kho-cheo">
@@ -327,7 +317,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
             const x = baiOf[p.ma] || { ma: p.ma, chu: '' }
             return (
               <div key={p.ma} className="th-item kho-item">
-                {x.anh && urls[x.anh] && <img className="kho-img sm" src={urls[x.anh]} alt={'Ảnh bài ' + x.ma} loading="lazy" />}
+                <AnhBam name={x.anh} url={urls[x.anh]} onTai={taiAnh} nho />
                 <div className="kho-body">
                   <div className="th-top">
                     <b>{timeVN(p.luc)}</b>{threadsLink(p.link) ? <span className="chip ok">Đã đăng</span> : <span className="chip warn">Chưa có link, chưa tính</span>}<b>{x.ma}</b>
@@ -337,6 +327,7 @@ export default function KhoBai({ me, kenh = 'epix' }) {
                   <div className="th-text">{x.chu}</div>
                   {/* 10/12: đăng xong thường một lúc sau mới bình luận, nên giữ bình luận + nút chép ở đây */}
                   {x.binh_luan_dau && <div className="th-reply"><b>{x.loai === 'do-cau' ? 'Đáp án:' : 'Bình luận đầu:'}</b> {x.binh_luan_dau}</div>}
+                  {urls[anhBl(x)] && <div className="th-anh"><AnhBam name={anhBl(x)} url={urls[anhBl(x)]} onTai={taiAnh} nho /></div>}
                   {Array.isArray(x.binh_luan_cheo) && x.binh_luan_cheo.length > 0 && (
                     <div className="th-reply kho-cheo">
                       <b>Bình luận chéo:</b>

@@ -909,6 +909,12 @@ button.aff-row:hover, .aff-row.on { background: var(--tint); }
 .epx-item .sub { font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .epx-item .mini { margin-top: 4px; }
 .epx-note { margin: 10px 0 0; }
+.epx-kpi { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 10px; background: var(--cream); }
+.epx-kpi-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.epx-kpi .v { font-size: 28px; font-weight: 700; margin-top: 4px; }
+.epx-kpi .v small { font-size: 14px; color: var(--muted); font-weight: 500; }
+.epx-kpi .bar { height: 10px; margin: 8px 0; }
+.epx-kpi .sub { font-size: 13px; }
 .epx-form { margin-top: 14px; padding: 12px; border-radius: 12px; background: var(--cream); }
 .epx-fields { display: grid; grid-template-columns: 1.1fr 1fr 1fr auto; gap: 10px; align-items: end; margin-top: 8px; }
 .epx-fields label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; min-width: 0; }

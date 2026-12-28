@@ -4,10 +4,10 @@ import { vnToday, addDays, rangeDays, ddmm, weekday } from '../lib/date.js'
 import { useToast } from '../App.jsx'
 
 // Số liệu EPIX theo ngày trên Cả đội (25/11 làm KPI đợt 26/11-05/12; 08/12 Thiện bỏ KPI, chỉ xem theo ngày).
-// Đợt 26/11 - 05/12: 20.000 lượt truy cập web, 3.000 user mới; group Zalo và group Facebook mỗi nhóm 1.000 thành viên.
+// 28/12 Thiện mở lại KPI, chỉ cho user mới: 5.000 user từ 28/12/2026 đến hết 05/01/2027. Đổi đợt thì sửa hằng EPIX.
 // Truy cập = lượt khách (visitors), user mới = tài khoản tạo trong ngày giờ VN, cách đếm giống báo cáo cổ đông.
 // Số web do lịch tự động ghi vào epix_kpi_ngay; số group Thiện nhập tay ở đây.
-export const EPIX = { tu: '2026-11-26', den: '2026-12-05', truyCap: 20000, userMoi: 3000, zalo: 1000, fb: 1000 }
+export const EPIX = { tu: '2026-12-28', den: '2027-01-05', userMoi: 5000 }
 const KENH = { zalo: 'Group Zalo', fb: 'Group Facebook' }
 const fmt = (n) => (n == null ? '-' : Number(n).toLocaleString('vi-VN'))
 
@@ -41,6 +41,38 @@ function BieuDoEpix({ rows, today }) {
       </div>
       <div className="ds-axis">
         {rows.map((x, i) => <span key={x.d}>{(rows.length - 1 - i) % 5 === 0 ? ddmm(x.d) : ''}</span>)}
+      </div>
+    </div>
+  )
+}
+
+// Thanh KPI kéo user của đợt. Chỉ tiêu hôm nay = phần còn thiếu tính tới hết hôm qua, chia đều cho số ngày còn lại.
+function KpiUser({ web, today }) {
+  const { tu, den, userMoi: goal } = EPIX
+  if (today < tu) return null
+  const days = rangeDays(tu, den), het = today > den
+  const cong = (rows) => rows.reduce((t, r) => t + (r.user_moi || 0), 0)
+  const trongDot = web.filter((r) => r.d >= tu && r.d <= den)
+  const done = cong(trongDot), truoc = cong(trongDot.filter((r) => r.d < today))
+  const homNay = done - truoc
+  const idx = het ? days.length : days.indexOf(today) // số ngày đã trọn
+  const conNgay = days.length - idx
+  const canNay = het ? 0 : Math.ceil(Math.max(0, goal - truoc) / conNgay)
+  const dat = done >= goal
+  const cham = !dat && !het && idx > 0 && truoc < (goal * idx) / days.length
+  const pct = Math.min(100, (done / goal) * 100)
+  return (
+    <div className="epx-kpi">
+      <div className="epx-kpi-h">
+        <b>KPI kéo user</b>
+        <span className="mini">{ddmm(tu)} - hết {ddmm(den)} · {het ? 'đã hết đợt' : `ngày ${idx + 1}/${days.length}`}</span>
+        {(dat || het || idx > 0) && <span className={'chip ' + (dat || !(cham || het) ? 'ok' : 'warn')}>{dat ? 'Đã đạt KPI' : het ? 'Chưa đạt' : cham ? 'Đang chậm' : 'Đúng tiến độ'}</span>}
+      </div>
+      <div className="v">{fmt(done)}<small> / {fmt(goal)} user mới</small></div>
+      <div className="bar"><span style={{ width: pct + '%' }} /></div>
+      <div className="sub">
+        {!het && <>Hôm nay <b>{fmt(homNay)}</b>{!dat && <> / cần {fmt(canNay)}</>} · </>}
+        {dat ? <>Vượt <b>{fmt(done - goal)}</b></> : <>Còn thiếu <b>{fmt(goal - done)}</b></>} · Đạt {pct.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%
       </div>
     </div>
   )
@@ -126,6 +158,7 @@ export default function KpiEpix({ me }) {
         <h2>Số liệu EPIX theo ngày</h2>
         <span className="count sub">{weekday(today)} {ddmm(today)}</span>
       </div>
+      <KpiUser web={web} today={today} />
       <div className="epx-grid">
         {webItem('truy_cap', 'Lượt truy cập web')}
         {webItem('user_moi', 'User mới')}

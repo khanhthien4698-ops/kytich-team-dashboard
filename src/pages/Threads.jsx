@@ -3,7 +3,6 @@ import { sb, listMembers, getThreadsSeeding } from '../lib/api.js'
 import { vnToday, addDays, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
 import KhoBai, { KPI_THREADS, NGUOI_THREADS } from '../components/KhoBai.jsx'
-import ThreadsCuaTao from '../components/ThreadsCuaTao.jsx'
 
 // Mục Threads (cả team xem, chỉ bot ghi): báo cáo của tool đăng bài Threads trên máy Thiện.
 // Bot đẩy file bao-cao/<ngày>.json lên bảng threads_reports sau mỗi lượt 15 phút (scripts/bot.mjs threads-day).
@@ -53,7 +52,7 @@ function Copy({ text }) {
 // (chỉ ẩn giao diện, dữ liệu và bot giữ nguyên). Quản lý vẫn mở xem được ở cuối trang.
 // 2 kho, EPIX (An, Châu, Quyên) và Kỳ Tích (tạm dừng từ 25/12). Nhớ kênh đã chọn trên máy, mặc định EPIX.
 const KENH_KEY = 'threads-kenh-epix' // đổi khoá 25/12 để các máy quên lựa chọn cũ, mở vào kho EPIX
-export default function Threads({ me, isOwner }) {
+export default function Threads({ me }) {
   const [old, setOld] = useState(false)
   const [kenh, setKenhRaw] = useState(() => {
     try { const v = localStorage.getItem(KENH_KEY); if (v === 'epix' || v === 'kytich') return v } catch { /* bỏ qua */ }
@@ -67,7 +66,6 @@ export default function Threads({ me, isOwner }) {
         <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (An, Châu, Quyên)</button>
         <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (tạm dừng)</button>
       </div>
-      {isOwner && <ThreadsCuaTao />}
       <KhoBai key={kenh} me={me} kenh={kenh} />
       {me.role === 'admin' && (
         <section className="card">

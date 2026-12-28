@@ -6,6 +6,7 @@ import Board from './pages/Board.jsx'
 import Settings from './pages/Settings.jsx'
 import Effect from './pages/Effect.jsx'
 import Threads from './pages/Threads.jsx'
+import Thienbk from './components/ThreadsCuaTao.jsx'
 
 const ToastCtx = createContext(() => {})
 export const useToast = () => useContext(ToastCtx)
@@ -68,6 +69,8 @@ const ADMIN_TABS = [
 // RLS chỉ cho tài khoản Thiện (và bot của lịch 10h) đọc/ghi, nên người khác gõ #ban-viec cũng không có gì.
 const OWNER_LOGIN = 'thienbk@'
 const BV_TAB = { id: 'ban-viec', ic: '🗂️', label: 'Bàn việc' }
+// Tab riêng của Thiện (28/12): bài Threads để tự đăng + câu rep, bảng threads_rieng (RLS chỉ Thiện đọc)
+const TB_TAB = { id: 'thienbk', ic: '⭐', label: 'Thienbk' }
 
 function applyTheme(v) {
   store.set('kt_theme', v)
@@ -90,7 +93,7 @@ function BanViec() {
 function Shell({ me }) {
   const isAdmin = me.role === 'admin'
   const isOwner = !DEMO && isAdmin && (me.login_email || '').toLowerCase().startsWith(OWNER_LOGIN)
-  const TABS = isOwner ? [ADMIN_TABS[0], BV_TAB, ...ADMIN_TABS.slice(1)] : isAdmin ? ADMIN_TABS : STAFF_TABS
+  const TABS = isOwner ? [ADMIN_TABS[0], BV_TAB, TB_TAB, ...ADMIN_TABS.slice(1)] : isAdmin ? ADMIN_TABS : STAFF_TABS
   const [tab, setTab] = useState(() => {
     const h = location.hash.slice(1)
     return TABS.some((t) => t.id === h) ? h : 'board'
@@ -149,7 +152,8 @@ function Shell({ me }) {
         {tab === 'today' && (!isAdmin || viewId) && <Today me={me} hasNav viewId={viewId} onView={(id) => { setViewId(id); scrollTo({ top: 0 }) }} />}
         {tab === 'board' && <Board me={me} onOpen={openMember} />}
         {tab === 'effect' && isAdmin && <Effect />}
-        {tab === 'threads' && <Threads me={me} isOwner={isOwner} />}
+        {tab === 'threads' && <Threads me={me} />}
+        {tab === 'thienbk' && isOwner && <Thienbk />}
         {tab === 'settings' && isAdmin && <Settings me={me} />}
       </main>
 

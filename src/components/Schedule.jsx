@@ -111,7 +111,7 @@ export function MySchedule({ me }) {
   )
 }
 
-// ---- Bảng cả đội ở trang Cả đội: Thiện xem và sửa ----
+// ---- Bảng ở trang Cả đội: ai cũng xem được (30/12, SQL 034), chỉ Thiện sửa ----
 export function TeamSchedule({ me, members }) {
   const notify = useToast()
   const isAdmin = me.role === 'admin'
@@ -127,7 +127,7 @@ export function TeamSchedule({ me, members }) {
   useEffect(() => { load() }, [load])
 
   const people = members.filter((m) => m.fills_schedule)
-  if (!isAdmin || !rows || !people.length) return null
+  if (!rows || !people.length) return null
   const of = (m) => rows.find((r) => r.member_id === m.id && r.week_start === week)
   const missing = week === nextMon ? people.filter((m) => !of(m)) : []
 
@@ -147,7 +147,7 @@ export function TeamSchedule({ me, members }) {
         </div>
       </div>
       <p className="sub sch-note">
-        Tuần {ddmm(week)}–{ddmm(addDays(week, 6))}. Các bạn tự nộp vào thứ 7 và Chủ nhật, nộp rồi không sửa được; ai xin đổi thì bấm Sửa.
+        Tuần {ddmm(week)}–{ddmm(addDays(week, 6))}.{isAdmin && ' Các bạn tự nộp vào thứ 7 và Chủ nhật, nộp rồi không sửa được; ai xin đổi thì bấm Sửa.'}
         {missing.length > 0 && <> <b className="sch-miss">Chưa nộp: {missing.map((m) => shortName(m.name)).join(', ')}.</b></>}
       </p>
       <div className="sch-table" style={{ '--n': people.length }}>
@@ -156,7 +156,7 @@ export function TeamSchedule({ me, members }) {
           {people.map((m) => (
             <span key={m.id} className="sch-person">
               <b>{shortName(m.name)}</b>
-              <button className="linkbtn" onClick={() => setEdit({ member: m, days: { ...(of(m)?.days || {}) } })}>Sửa</button>
+              {isAdmin && <button className="linkbtn" onClick={() => setEdit({ member: m, days: { ...(of(m)?.days || {}) } })}>Sửa</button>}
             </span>
           ))}
         </div>

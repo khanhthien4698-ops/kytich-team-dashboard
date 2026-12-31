@@ -12,7 +12,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "lich-zalo" → dán file này → TẮT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const V = 'lich-zalo 2026-12-31b'
+const V = 'lich-zalo 2026-12-31c'
 const URL = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const KT_URL = 'https://bacoamhbatqpxatrrflz.supabase.co'
@@ -66,9 +66,9 @@ const ghi = (loai: string, slot: string, trang_thai: string, ghi_chu?: string) =
 // Bài Threads EPIX đã đăng (kho bài tab Threads, bảng threads_kho_dang): chỉ tính bài có link hợp lệ, trùng link tính 1 (Thiện chốt 25/11).
 // 25/12 (Thiện chốt): An, Châu, Quyên đều đăng EPIX, mỗi người 5 bài/ngày. Kho Kỳ Tích tạm dừng: không ai được giao, không có chỉ tiêu.
 // Giữ giống KPI_THREADS, NGUOI_THREADS ở KhoBai.jsx.
-// 31/12: thêm số câu rep đã tích trong ngày (threads_seed_done), đếm giống dòng "rep y câu" ở ThreadsDoi.jsx. Quyên thôi đăng.
+// 31/12: thêm số câu rep đã tích trong ngày (threads_seed_done), đếm giống dòng "rep y câu" ở ThreadsDoi.jsx.
 const KPI_THREADS = { epix: 5, kytich: 0 }
-const NGUOI_THREADS = { epix: /(^|\s)(an|châu)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
+const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
 const TAY_EPIX_TU = '2026-12-24T17:00:00Z' // từ 0h 25/12: bài tự viết (threads_kt_dang) tính là EPIX, giữ giống KhoBai.jsx
 function threadsLink(raw: string | null) {
   const t = String(raw || '').trim()

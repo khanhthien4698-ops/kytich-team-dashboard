@@ -4,9 +4,9 @@ import { vnToday, addDays, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
 import { AnhBam, useAnhUrls, useTaiAnh } from './AnhKho.jsx'
 import { linkRep } from './ThreadsCuaTao.jsx'
-import { KPI_THREADS, NGUOI_THREADS, TAY_EPIX_TU, threadsLink } from './KhoBai.jsx'
+import { KPI_THREADS, NGUOI_THREADS, TAY_EPIX_TU, threadsLink, xepNguoi, chuCua } from './KhoBai.jsx'
 
-// Threads EPIX của An, Châu (31/12, Thiện yêu cầu): cùng kiểu với mục Thienbk, bài và câu rep chia mỗi người 50%.
+// Threads EPIX của An, Châu, Quyên (31/12, Thiện yêu cầu): cùng kiểu với mục Thienbk, bài và câu rep chia đều.
 // Nạp bằng scripts/bot.mjs threads-doi. Câu rep nằm chung bảng threads_kho_bai với loai = 'rep', nguon = bài của họ.
 //   Đăng bài / Bỏ : threads_kho_dang (Bỏ = dòng không có link). Đã rep: threads_seed_done. Bài tự viết: threads_kt_dang.
 const HIEN = 10 // luôn hiện 10 bài để chọn, bấm Bỏ hoặc Đã đăng thì bài dự trữ lên thay
@@ -54,10 +54,10 @@ export default function ThreadsDoi({ me }) {
   }, [notify, date])
   useEffect(() => { tai() }, [tai])
 
-  const nguoi = useMemo(() => Object.keys(ds?.ten || {}).filter((id) => NGUOI_THREADS.epix.test(ds.ten[id].trim())).sort((a, b) => ds.ten[a].localeCompare(ds.ten[b])), [ds])
+  const nguoi = useMemo(() => xepNguoi(Object.keys(ds?.ten || {}).filter((id) => NGUOI_THREADS.epix.test(ds.ten[id].trim())), ds?.ten), [ds])
   const laNguoiDang = nguoi.includes(me.id)
   const ai = laNguoiDang ? me.id : nguoi.includes(nguoiXem) ? nguoiXem : nguoi[0]
-  const cua = (x) => nguoi[(x.stt ?? 0) % nguoi.length] === ai
+  const cua = (x) => chuCua(x.stt, nguoi) === ai
   const bai = (ds?.bai || []).filter(cua)
   const rep = (ds?.rep || []).filter(cua)
   const hien = bai.slice(0, HIEN)

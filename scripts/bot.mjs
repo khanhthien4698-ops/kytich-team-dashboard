@@ -17,7 +17,7 @@
 //   node scripts/bot.mjs lang-nghe-moi [--hours 24|--since ISO]  # lắng nghe Muse đẩy lên (bảng group_listening, chỉ bot + Thiện đọc), JSON
 //   node scripts/bot.mjs nguon [--date YYYY-MM-DD]    # CHỈ ĐỌC: so nguồn bot / Muse trong ngày (bài cần trả lời, review, lắng nghe, lần Muse gọi)
 //   node scripts/bot.mjs day-review --file x.json | day-lang-nghe --file x.json | threads-rieng --file x.json   # ghi thay Muse (31/12): review đề, lắng nghe, bài + câu rep Threads EPIX của Thiện. File là mảng mục theo đúng trường của cổng Muse; tự cắt lô 50; cần SQL 035. Cổng chưa mở thì in "CHƯA MỞ CỔNG", file vẫn giữ để nạp sau
-//   node scripts/bot.mjs threads-doi --file x.json [--thu] | threads-doi-co [--days 14]   # hàng Threads EPIX của An, Châu (31/12): nạp bài đăng + câu rep, tự chia 50/50; xem mỗi người còn bao nhiêu, đã dùng nguồn nào. --thu chỉ kiểm, không ghi
+//   node scripts/bot.mjs threads-doi --file x.json [--thu] | threads-doi-co [--days 14]   # hàng Threads EPIX của An, Châu, Quyên (31/12): nạp bài đăng + câu rep, tự chia đều; xem mỗi người còn bao nhiêu, đã dùng nguồn nào. --thu chỉ kiểm, không ghi
 //   node scripts/bot.mjs threads-rieng-co [--days 7]  # CHỈ ĐỌC: mã bài Threads đã soạn câu rep, link nguồn và ảnh của bài đã nạp, để không soạn trùng
 //   node scripts/bot.mjs market --file market.json      # báo cáo đối thủ cho cả team (xem scripts/examples/market.example.json)
 //   node scripts/bot.mjs target-url --file urls.json    # thay link tạm group#… bằng link bài thật: [{ "from", "to" }]
@@ -790,18 +790,20 @@ async function main() {
     const rows = await q(sb.from('threads_rieng').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(1000))
     console.log(JSON.stringify(rows.map((r) => ({ loai: r.loai, link: r.link, anh: r.anh, trang_thai: r.trang_thai, luc: r.created_at, chu: r.loai === 'bai' ? r.chu : String(r.chu).slice(0, 90) })), null, 1))
   } else if (cmd === 'threads-doi' || cmd === 'threads-doi-co') {
-    // Hàng Threads EPIX của An, Châu (31/12, Thiện chốt mỗi người 50%). Không thêm bảng mới:
+    // Hàng Threads EPIX của An, Châu, Quyên (31/12, Thiện chốt chia đều). Không thêm bảng mới:
     //   bài và câu rep nằm chung threads_kho_bai (kenh epix), rep có loai = 'rep', mã R-<mã bài Threads>, nguon = link bài của họ.
-    //   stt chẵn = người thứ nhất, lẻ = người thứ hai (xếp theo tên, giống NGUOI_THREADS trong KhoBai.jsx).
+    //   stt chia 3 dư 0 = An, 1 = Châu, 2 = Quyên; stt dưới 281 (nạp trước khi thêm Quyên) vẫn chẵn An, lẻ Châu. Giống chuCua trong KhoBai.jsx.
     //   Đã đăng / bỏ: threads_kho_dang. Đã rep: threads_seed_done.
-    const nguoi = (await q(sb.from('members').select('id,name'))).filter((m) => /(^|\s)(an|châu)$/i.test(m.name.trim())).sort((x, y) => x.name.localeCompare(y.name))
-    if (nguoi.length !== 2) die('Cần đúng 2 người đăng Threads, đang thấy ' + nguoi.length)
+    const THU_TU = ['an', 'châu', 'quyên'], goi = (m) => m.name.trim().split(' ').pop().toLowerCase()
+    const nguoi = (await q(sb.from('members').select('id,name'))).filter((m) => /(^|\s)(an|châu|quyên)$/i.test(m.name.trim())).sort((x, y) => THU_TU.indexOf(goi(x)) - THU_TU.indexOf(goi(y)))
+    if (nguoi.map(goi).join() !== THU_TU.join()) die('Cần đúng An, Châu, Quyên, đang thấy ' + nguoi.map(goi).join(', '))
+    const chu3 = (stt) => (stt ?? 0) % ((stt ?? 0) < 281 ? 2 : 3)
     const cho = await q(sb.from('threads_kho_bai').select('ma,stt,loai,chu,anh,nguon,tao_luc,threads_kho_dang(ma)').eq('kenh', 'epix').is('threads_kho_dang', null).order('tao_luc', { ascending: false }).limit(1000))
     const tu = new Date(Date.now() - 3 * 86400e3).toISOString()
     const daRep = new Set((await q(sb.from('threads_seed_done').select('link').gte('done_at', new Date(Date.now() - 10 * 86400e3).toISOString()))).map((x) => x.link))
     const conRep = cho.filter((x) => x.loai === 'rep' && x.tao_luc >= tu && !daRep.has(x.nguon))
     const conBai = cho.filter((x) => x.loai !== 'rep')
-    const dem = (ds, k) => ds.filter((x) => (x.stt ?? 0) % 2 === k).length
+    const dem = (ds, k) => ds.filter((x) => chu3(x.stt) === k).length
     const tinhTrang = (b, r) => nguoi.map((m, k) => `${m.name.split(' ').pop()}: còn ${dem(b, k)} bài, ${dem(r, k)} câu rep`).join(' · ')
     if (cmd === 'threads-doi-co') {
       const gan = await q(sb.from('threads_kho_bai').select('ma,loai,chu,anh,nguon,tao_luc').eq('kenh', 'epix').gte('tao_luc', new Date(Date.now() - Number(a.days || 14) * 86400e3).toISOString()).order('tao_luc', { ascending: false }).limit(1000))
@@ -822,7 +824,7 @@ async function main() {
       data.forEach((o) => anhCo.add(o.name))
       if (data.length < 1000) break
     }
-    const so = { bai: [dem(conBai, 0), dem(conBai, 1)], rep: [dem(conRep, 0), dem(conRep, 1)] }
+    const so = { bai: [0, 1, 2].map((k) => dem(conBai, k)), rep: [0, 1, 2].map((k) => dem(conRep, k)) }
     const max = await q(sb.from('threads_kho_bai').select('stt').eq('kenh', 'epix').not('stt', 'is', null).order('stt', { ascending: false }).limit(1))
     let stt = (max[0]?.stt ?? -1) + 1
     const rows = [], loi = []
@@ -848,9 +850,9 @@ async function main() {
       const m = rep ? 'R-' + link.match(LINK)[1] : 'E-' + createHash('md5').update(chu).digest('hex').slice(0, 12)
       if (ma.has(m) || rieng.has(m) || chuCo.has(chu) || (!rep && nguonCo.has(link))) return trung++
       ma.add(m); chuCo.add(chu); nguonCo.add(link)
-      // Người đang ít hơn nhận trước, nên hai người luôn được chia đều
-      const d = so[rep ? 'rep' : 'bai'], k = d[0] <= d[1] ? 0 : 1
-      if (stt % 2 !== k) stt++
+      // Người đang ít nhất nhận trước, nên ba người luôn được chia đều
+      const d = so[rep ? 'rep' : 'bai'], k = d.indexOf(Math.min(...d))
+      while (chu3(stt) !== k) stt++
       d[k]++
       rows.push({ kenh: 'epix', ma: m, ngay_goi_y: vnToday(), stt: stt++, loai: rep ? 'rep' : (/^[a-z-]{2,20}$/.test(x.kieu || '') ? x.kieu : null), chu, binh_luan_dau: rep ? null : bl, anh: rep ? null : x.anh,
         nguon: link, tac_gia_goc: x.tac_gia ? String(x.tac_gia).slice(0, 60) : null, binh_luan_cheo: rep ? [{ trich: String(x.trich || '').slice(0, 600), dang_luc: String(x.dang_luc || '').slice(0, 40) }] : null })

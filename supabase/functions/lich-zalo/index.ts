@@ -12,7 +12,7 @@
 // Deploy: Supabase → Edge Functions → Deploy new function → tên "lich-zalo" → dán file này → TẮT "Verify JWT".
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const V = 'lich-zalo 2026-12-07a'
+const V = 'lich-zalo 2026-12-31a'
 const URL = Deno.env.get('SUPABASE_URL')!
 const sb = createClient(URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
 const KT_URL = 'https://bacoamhbatqpxatrrflz.supabase.co'

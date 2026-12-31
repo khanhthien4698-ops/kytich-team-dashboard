@@ -16,6 +16,9 @@
 //   node scripts/bot.mjs review-moi [--hours 48|--since ISO]     # review đề Muse đẩy lên (bảng group_reviews), JSON
 //   node scripts/bot.mjs lang-nghe-moi [--hours 24|--since ISO]  # lắng nghe Muse đẩy lên (bảng group_listening, chỉ bot + Thiện đọc), JSON
 //   node scripts/bot.mjs nguon [--date YYYY-MM-DD]    # CHỈ ĐỌC: so nguồn bot / Muse trong ngày (bài cần trả lời, review, lắng nghe, lần Muse gọi)
+//   node scripts/bot.mjs day-review --file x.json | day-lang-nghe --file x.json | threads-rieng --file x.json   # ghi thay Muse (31/12): review đề, lắng nghe, bài + câu rep Threads EPIX của Thiện. File là mảng mục theo đúng trường của cổng Muse; tự cắt lô 50; cần SQL 035. Cổng chưa mở thì in "CHƯA MỞ CỔNG", file vẫn giữ để nạp sau
+//   node scripts/bot.mjs threads-doi --file x.json [--thu] | threads-doi-co [--days 14]   # hàng Threads EPIX của An, Châu (31/12): nạp bài đăng + câu rep, tự chia 50/50; xem mỗi người còn bao nhiêu, đã dùng nguồn nào. --thu chỉ kiểm, không ghi
+//   node scripts/bot.mjs threads-rieng-co [--days 7]  # CHỈ ĐỌC: mã bài Threads đã soạn câu rep, link nguồn và ảnh của bài đã nạp, để không soạn trùng
 //   node scripts/bot.mjs market --file market.json      # báo cáo đối thủ cho cả team (xem scripts/examples/market.example.json)
 //   node scripts/bot.mjs target-url --file urls.json    # thay link tạm group#… bằng link bài thật: [{ "from", "to" }]
 //   node scripts/bot.mjs target-text --file texts.json  # sửa nội dung bài đã có: [{ "url", "question" }]
@@ -40,6 +43,7 @@
 // BOT_EMAIL mặc định bot@<domain>. Keychain service: kytich-dashboard-bot (account = BOT_EMAIL).
 import { createClient } from '@supabase/supabase-js'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync, existsSync, writeFileSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -762,6 +766,97 @@ async function main() {
       group_listening: ln.error ? { loi: ln.error.message } : { tong: ln.data.length, theo_nguon: count(ln.data, 'source'), dong: ln.data.map((r) => ({ post_id: pid(r.url), group: r.group_name, kind: r.kind, level: r.level, source: r.source, created_at: r.created_at })) },
       muse_calls: mc.error ? { loi: mc.error.message } : calls,
     }, null, 2))
+  } else if (['day-review', 'day-lang-nghe', 'threads-rieng'].includes(cmd)) {
+    // Thay Muse từ 31/12/2026: gọi đúng cổng của Muse nên mọi luật kiểm và chống trùng giữ nguyên
+    if (!a.file) die('Cần --file x.json (mảng các mục)')
+    const items = JSON.parse(readFileSync(a.file, 'utf8'))
+    if (!Array.isArray(items)) die('File phải là một mảng JSON')
+    const fn = { 'day-review': 'muse_them_review', 'day-lang-nghe': 'muse_them_lang_nghe', 'threads-rieng': 'muse_nap_threads_rieng' }[cmd]
+    let them = 0, trung = 0
+    const loi = []
+    for (let i = 0; i < items.length; i += 50) {
+      const { data, error } = await sb.rpc(fn, { items: items.slice(i, i + 50) })
+      if (error) {
+        if (/Thiếu mã kết nối/.test(error.message)) return console.log(`CHƯA MỞ CỔNG: cần chạy SQL 035 trên dashboard. Giữ file ${a.file} để nạp sau.`)
+        die(error.message)
+      }
+      them += data.them ?? data.da_them ?? 0
+      trung += data.trung ?? data.trung_bo_qua ?? 0
+      for (const l of data.loi || []) loi.push({ ...l, muc: (l.muc || 0) + i })
+    }
+    console.log(JSON.stringify({ gui: items.length, them, trung, loi }, null, 1))
+  } else if (cmd === 'threads-rieng-co') {
+    const since = new Date(Date.now() - Number(a.days || 7) * 86400e3).toISOString()
+    const rows = await q(sb.from('threads_rieng').select('*').gte('created_at', since).order('created_at', { ascending: false }).limit(1000))
+    console.log(JSON.stringify(rows.map((r) => ({ loai: r.loai, link: r.link, anh: r.anh, trang_thai: r.trang_thai, luc: r.created_at, chu: r.loai === 'bai' ? r.chu : String(r.chu).slice(0, 90) })), null, 1))
+  } else if (cmd === 'threads-doi' || cmd === 'threads-doi-co') {
+    // Hàng Threads EPIX của An, Châu (31/12, Thiện chốt mỗi người 50%). Không thêm bảng mới:
+    //   bài và câu rep nằm chung threads_kho_bai (kenh epix), rep có loai = 'rep', mã R-<mã bài Threads>, nguon = link bài của họ.
+    //   stt chẵn = người thứ nhất, lẻ = người thứ hai (xếp theo tên, giống NGUOI_THREADS trong KhoBai.jsx).
+    //   Đã đăng / bỏ: threads_kho_dang. Đã rep: threads_seed_done.
+    const nguoi = (await q(sb.from('members').select('id,name'))).filter((m) => /(^|\s)(an|châu)$/i.test(m.name.trim())).sort((x, y) => x.name.localeCompare(y.name))
+    if (nguoi.length !== 2) die('Cần đúng 2 người đăng Threads, đang thấy ' + nguoi.length)
+    const cho = await q(sb.from('threads_kho_bai').select('ma,stt,loai,chu,anh,nguon,tao_luc,threads_kho_dang(ma)').eq('kenh', 'epix').is('threads_kho_dang', null).order('tao_luc', { ascending: false }).limit(1000))
+    const tu = new Date(Date.now() - 3 * 86400e3).toISOString()
+    const daRep = new Set((await q(sb.from('threads_seed_done').select('link').gte('done_at', new Date(Date.now() - 10 * 86400e3).toISOString()))).map((x) => x.link))
+    const conRep = cho.filter((x) => x.loai === 'rep' && x.tao_luc >= tu && !daRep.has(x.nguon))
+    const conBai = cho.filter((x) => x.loai !== 'rep')
+    const dem = (ds, k) => ds.filter((x) => (x.stt ?? 0) % 2 === k).length
+    const tinhTrang = (b, r) => nguoi.map((m, k) => `${m.name.split(' ').pop()}: còn ${dem(b, k)} bài, ${dem(r, k)} câu rep`).join(' · ')
+    if (cmd === 'threads-doi-co') {
+      const gan = await q(sb.from('threads_kho_bai').select('ma,loai,chu,anh,nguon,tao_luc').eq('kenh', 'epix').gte('tao_luc', new Date(Date.now() - Number(a.days || 14) * 86400e3).toISOString()).order('tao_luc', { ascending: false }).limit(1000))
+      return console.log(JSON.stringify({ tinh_trang: tinhTrang(conBai, conRep), da_co: gan.map((x) => ({ loai: x.loai === 'rep' ? 'rep' : 'bai', nguon: x.nguon, anh: x.anh, chu: String(x.chu).slice(0, 110) })) }, null, 1))
+    }
+    if (!a.file) die('Cần --file')
+    let list
+    try { list = JSON.parse(readFileSync(a.file, 'utf8')) } catch (x) { die('File lỗi JSON: ' + x.message) }
+    if (!Array.isArray(list) || list.length > 100) die('File phải là mảng, tối đa 100 mục')
+    const LINK = /^https:\/\/www\.threads\.com\/@[^/\s]{1,60}\/post\/([A-Za-z0-9_-]{3,60})$/
+    const daCo = await q(sb.from('threads_kho_bai').select('ma,chu,nguon').eq('kenh', 'epix').order('tao_luc', { ascending: false }).limit(1000))
+    const ma = new Set(daCo.map((x) => x.ma)), chuCo = new Set(daCo.map((x) => x.chu)), nguonCo = new Set(daCo.map((x) => x.nguon).filter(Boolean))
+    const rieng = new Set((await q(sb.from('threads_rieng').select('ma').eq('loai', 'rep').order('created_at', { ascending: false }).limit(1000))).map((x) => x.ma))
+    const anhCo = new Set()
+    for (let off = 0; ; off += 1000) {
+      const { data, error } = await sb.storage.from('threads-kho').list('', { limit: 1000, offset: off })
+      if (error) die('Không đọc được kho ảnh: ' + error.message)
+      data.forEach((o) => anhCo.add(o.name))
+      if (data.length < 1000) break
+    }
+    const so = { bai: [dem(conBai, 0), dem(conBai, 1)], rep: [dem(conRep, 0), dem(conRep, 1)] }
+    const max = await q(sb.from('threads_kho_bai').select('stt').eq('kenh', 'epix').not('stt', 'is', null).order('stt', { ascending: false }).limit(1))
+    let stt = (max[0]?.stt ?? -1) + 1
+    const rows = [], loi = []
+    let trung = 0
+    list.forEach((x, i) => {
+      const chu = String(x?.chu || '').trim(), bl = String(x?.binh_luan_dau || '').trim(), link = String(x?.link || '').trim().split('?')[0]
+      const ca = chu + ' ' + bl, e = [], rep = x?.loai === 'rep'
+      if (!['bai', 'rep'].includes(x?.loai)) e.push('loai phải là bai hoặc rep')
+      if (!chu || chu.length > 480 || bl.length > 480) e.push('chữ trống hoặc quá 480 ký tự')
+      if (!LINK.test(link)) e.push('link phải là https://www.threads.com/@nick/post/MÃ')
+      if (/[–—]/.test(ca)) e.push('có gạch dài')
+      if (/#\S/.test(ca)) e.push('có hashtag')
+      if (/kỳ\s*tích|ky\s*tich|aptis/i.test(ca)) e.push('nhắc Kỳ Tích hoặc Aptis')
+      if (/đề\s+thật|\bleak|lộ\s+đề|y\s*chang|cam\s+kết|bao\s+đậu|chắc\s+chắn\s+đậu|bao\s+điểm|hoàn\s+tiền|marathon/i.test(ca)) e.push('từ cấm')
+      if (/https?:\/\/|www\.|\.vn(?![\p{L}\d])|\.com(?![\p{L}\d])/iu.test(ca.replace(/(https?:\/\/)?(www\.)?epixtoeic\.vn/gi, ''))) e.push('có link khác epixtoeic.vn')
+      if (/làm\s+(ở|bên|tại|cho)\s+epix/i.test(ca)) e.push('giọng nhân viên')
+      // Không dựng trải nghiệm: người đăng tự nhận đang học, dùng EPIX hoặc nhờ EPIX mà lên điểm
+      if (/(^|[\s,.!?])(t|tui|tao|tớ|mình|em|e|mik)\s+(đang|đã|mới|vừa|hay|toàn|cũng|từng)?\s*(học|luyện|làm|dùng|xài|cày|ôn|test|thi thử)[^.!?\n]{0,45}epix/i.test(ca) || /(con|cái|trang)?\s*web\s+(đang\s+dùng|t\s+(đang\s+)?(dùng|học)|tui\s+(đang\s+)?(dùng|học))/i.test(ca)) e.push('tự nhận là người dùng EPIX')
+      if (rep && !/epix/i.test(chu)) e.push('câu rep chưa nhắc EPIX')
+      if (!rep && !/epixtoeic\.vn/i.test(bl)) e.push('bình luận đầu chưa có epixtoeic.vn')
+      if (!rep && !anhCo.has(x?.anh)) e.push('ảnh không có trong kho')
+      if (e.length) return loi.push({ muc: i + 1, loi: e })
+      const m = rep ? 'R-' + link.match(LINK)[1] : 'E-' + createHash('md5').update(chu).digest('hex').slice(0, 12)
+      if (ma.has(m) || rieng.has(m) || chuCo.has(chu) || (!rep && nguonCo.has(link))) return trung++
+      ma.add(m); chuCo.add(chu); nguonCo.add(link)
+      // Người đang ít hơn nhận trước, nên hai người luôn được chia đều
+      const d = so[rep ? 'rep' : 'bai'], k = d[0] <= d[1] ? 0 : 1
+      if (stt % 2 !== k) stt++
+      d[k]++
+      rows.push({ kenh: 'epix', ma: m, ngay_goi_y: vnToday(), stt: stt++, loai: rep ? 'rep' : (/^[a-z-]{2,20}$/.test(x.kieu || '') ? x.kieu : null), chu, binh_luan_dau: rep ? null : bl, anh: rep ? null : x.anh,
+        nguon: link, tac_gia_goc: x.tac_gia ? String(x.tac_gia).slice(0, 60) : null, binh_luan_cheo: rep ? [{ trich: String(x.trich || '').slice(0, 600), dang_luc: String(x.dang_luc || '').slice(0, 40) }] : null })
+    })
+    if (!a.thu && rows.length) await q(sb.from('threads_kho_bai').insert(rows))
+    console.log(JSON.stringify({ gui: list.length, them: a.thu ? 0 : rows.length, hop_le: rows.length, trung, loi, tinh_trang: nguoi.map((m, k) => `${m.name.split(' ').pop()}: ${so.bai[k]} bài, ${so.rep[k]} câu rep`).join(' · ') }, null, 1))
   } else if (cmd === 'market') {
     // Báo cáo đối thủ / thị trường cho cả team (1 bản mỗi ngày, ghi lại thì đè bản cùng ngày)
     if (!a.file) die('Cần --file market.json')

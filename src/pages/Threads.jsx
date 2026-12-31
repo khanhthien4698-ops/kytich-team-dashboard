@@ -4,6 +4,7 @@ import { vnToday, addDays, longDate, timeVN } from '../lib/date.js'
 import { useToast } from '../App.jsx'
 import KhoBai, { KPI_THREADS, NGUOI_THREADS } from '../components/KhoBai.jsx'
 import ThreadsCuaTao from '../components/ThreadsCuaTao.jsx'
+import ThreadsDoi from '../components/ThreadsDoi.jsx'
 
 // Mục Threads (cả team xem, chỉ bot ghi): báo cáo của tool đăng bài Threads trên máy Thiện.
 // Bot đẩy file bao-cao/<ngày>.json lên bảng threads_reports sau mỗi lượt 15 phút (scripts/bot.mjs threads-day).
@@ -51,7 +52,7 @@ function Copy({ text }) {
 
 // Tab Threads (Thiện 25/11): kho bài EPIX đăng tay ở trên; báo cáo tool đăng bài Kỳ Tích cũ ẩn đi
 // (chỉ ẩn giao diện, dữ liệu và bot giữ nguyên). Quản lý vẫn mở xem được ở cuối trang.
-// 2 kho, EPIX (An, Châu, Quyên) và Kỳ Tích (tạm dừng từ 25/12). Nhớ kênh đã chọn trên máy, mặc định EPIX.
+// 2 kho, EPIX (An, Châu, từ 31/12) và Kỳ Tích (tạm dừng từ 25/12). Nhớ kênh đã chọn trên máy, mặc định EPIX.
 const KENH_KEY = 'threads-kenh-epix' // đổi khoá 25/12 để các máy quên lựa chọn cũ, mở vào kho EPIX
 export default function Threads({ me, isOwner }) {
   const [old, setOld] = useState(false)
@@ -62,13 +63,13 @@ export default function Threads({ me, isOwner }) {
   const setKenh = (v) => { setKenhRaw(v); try { localStorage.setItem(KENH_KEY, v) } catch { /* bỏ qua */ } }
   return (
     <>
-      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'thienbk' ? 'Bài để mày tự đăng và câu rep, chỉ mình mày thấy' : kenh === 'kytich' ? 'Kho bài Kỳ Tích đang tạm dừng' : `Kho bài EPIX An, Châu, Quyên đăng tay, mỗi người ${KPI_THREADS.epix} bài/ngày`}</div></div></div>
+      <div className="page-h"><div><h1>Threads</h1><div className="sub">{kenh === 'thienbk' ? 'Bài để mày tự đăng và câu rep, chỉ mình mày thấy' : kenh === 'kytich' ? 'Kho bài Kỳ Tích đang tạm dừng' : `An và Châu, mỗi người ${KPI_THREADS.epix} bài/ngày, câu rep chia đôi`}</div></div></div>
       <div className="seg" style={{ marginBottom: 12 }}>
-        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (An, Châu, Quyên)</button>
+        <button className={kenh === 'epix' ? 'on' : ''} onClick={() => setKenh('epix')}>EPIX (An, Châu)</button>
         <button className={kenh === 'kytich' ? 'on' : ''} onClick={() => setKenh('kytich')}>Kỳ Tích (tạm dừng)</button>
         {isOwner && <button className={kenh === 'thienbk' ? 'on' : ''} onClick={() => setKenh('thienbk')}>Thienbk</button>}
       </div>
-      {kenh === 'thienbk' ? <ThreadsCuaTao /> : <KhoBai key={kenh} me={me} kenh={kenh} />}
+      {kenh === 'thienbk' ? <ThreadsCuaTao /> : kenh === 'epix' ? <ThreadsDoi me={me} /> : <KhoBai key={kenh} me={me} kenh={kenh} />}
       {me.role === 'admin' && (
         <section className="card">
           <button className="btn ghost sm" onClick={() => setOld(!old)}>{old ? 'Ẩn báo cáo tool cũ' : 'Xem báo cáo tool đăng bài cũ'}</button>

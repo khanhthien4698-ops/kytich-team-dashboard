@@ -10,8 +10,8 @@ function seed() {
   const m = (name, login, role, quota, sort) => ({ id: uid(), name, login_email: `${login}@${DOMAIN}`, role, seeding_quota: quota ? 2 : 0, comment_quota: quota ? 5 : 0, active: true, sort_order: sort })
   const members = [
     m('Thiện', 'thien', 'admin', 0, 0),
-    m('Thành viên 1', 'thanhvien1', 'staff', 5, 1),
-    m('Thành viên 2', 'thanhvien2', 'staff', 5, 2),
+    m('Mẫu An', 'thanhvien1', 'staff', 5, 1),
+    m('Mẫu Châu', 'thanhvien2', 'staff', 5, 2),
     m('Thành viên 3', 'thanhvien3', 'staff', 5, 3),
     m('Bot sáng', 'bot', 'bot', 0, 99),
   ]
@@ -123,14 +123,18 @@ function seed() {
   const mon = addDays(today, wd === 0 ? -6 : 1 - wd)
   const work_schedules = [{ member_id: staff[0].id, week_start: mon, submitted_at: new Date().toISOString(),
     days: Object.fromEntries([0, 1, 2, 3, 4, 5].map((k) => [addDays(mon, k), k % 2 ? ['sang'] : ['sang', 'chieu']])) }]
-  // Kho bài Threads EPIX: 34 bài (hôm qua 12, hôm nay 22), hôm qua đăng 12, hôm nay đăng 5
+  // Kho bài Threads EPIX: 60 bài (hôm qua 12, hôm nay 48), hôm qua đăng 12, hôm nay đăng 5
   const loai = ['meo', 'do-cau', 'tu-vung', 'hoi', 'web']
-  const threads_kho_bai = Array.from({ length: 34 }, (_, i) => {
+  const threads_kho_bai = Array.from({ length: 60 }, (_, i) => {
     const ng = i < 12 ? addDays(today, -1) : today, stt = i < 12 ? i + 1 : i - 11
     const ma = `C-${ng.replace(/-/g, '')}-${String(stt).padStart(2, '0')}`
     return { ma, kenh: 'epix', ngay_goi_y: ng, stt, loai: loai[i % 5], chu: `Mẹo TOEIC Part ${(i % 7) + 1}: đọc câu hỏi trước khi nghe, gạch từ khoá rồi mới chọn đáp án.\n\nBạn hay sai ở part nào nhất?`, binh_luan_dau: i % 3 ? null : 'Đề luyện miễn phí ở web EPIX, link trong bio nha', anh: ma + '.png' }
   })
   const threads_kho_dang = [...threads_kho_bai.slice(0, 10), ...threads_kho_bai.slice(10, 15)].map((b, i) => ({ ma: b.ma, member_id: staff[1].id, luc: new Date(Date.now() - (i < 10 ? 864e5 : 0) - i * 6e5).toISOString(), link: i % 2 ? null : 'https://www.threads.com/@demo/post/DEMO' + i + 'xyz' }))
+  // Hàng An, Châu (ThreadsDoi): thêm vài câu rep, và gắn sẵn dữ liệu nối bảng vì bản demo không biết nối
+  threads_kho_bai.push(...[0, 1, 2, 3].map((i) => ({ ma: 'R-DEMOrep' + i, kenh: 'epix', stt: i, loai: 'rep', chu: 'Part 2 nghe chép từng câu nha b, câu sai ghi lại vì sao bị lừa. B thử epixtoeic.vn xem, có luyện riêng Part 2 á.', nguon: 'https://www.threads.com/@demo/post/DEMOrep' + i, tac_gia_goc: 'demo.hoctoeic', binh_luan_cheo: [{ trich: 'mng có cách nào lên p2 nhanh không ạ', dang_luc: '31/12 09:03' }] })))
+  threads_kho_bai.forEach((b) => { b.tao_luc = new Date().toISOString(); b.threads_kho_dang = threads_kho_dang.find((d) => d.ma === b.ma) ? {} : null })
+  threads_kho_dang.forEach((d) => { d['threads_kho_bai.kenh'] = 'epix'; d.threads_kho_bai = threads_kho_bai.find((b) => b.ma === d.ma) })
   // KPI EPIX: số web từ 3 ngày trước, group Zalo/FB nhập 2 ngày
   const epix_kpi_ngay = [-3, -2, -1, 0].map((k, i) => ({ d: addDays(today, k), truy_cap: [1450, 1720, 2010, 860][i], user_moi: [210, 260, 305, 120][i], cap_nhat: new Date().toISOString() }))
   const epix_group_ngay = [[-1, 'zalo', 412], [-1, 'fb', 530], [0, 'zalo', 431]].map(([k, kenh, so_tv]) => ({ d: addDays(today, k), kenh, so_tv, member_id: null, luc: new Date().toISOString() }))
@@ -146,6 +150,7 @@ class Query {
   select() { return this }
   eq(c, v) { this.filters.push((r) => r[c] === v); return this }
   neq(c, v) { this.filters.push((r) => r[c] !== v); return this }
+  lt(c, v) { this.filters.push((r) => r[c] < v); return this }
   gte(c, v) { this.filters.push((r) => r[c] >= v); return this }
   lte(c, v) { this.filters.push((r) => r[c] <= v); return this }
   in(c, vs) { this.filters.push((r) => vs.includes(r[c])); return this }
@@ -172,6 +177,8 @@ class Query {
     } else if (this.op === 'insert') {
       out = [].concat(this.payload).map((p) => ({ id: uid(), created_at: new Date().toISOString(), ...(this.t === 'threads_kho_dang' ? { luc: new Date().toISOString() } : {}), ...p }))
       rows.push(...out)
+      if (this.t === 'threads_kho_dang') out.forEach((d) => { const b = db.threads_kho_bai.find((x) => x.ma === d.ma); if (b) { b.threads_kho_dang = {}; d.threads_kho_bai = b; d['threads_kho_bai.kenh'] = b.kenh } })
+      if (this.t === 'threads_seed_done') out.forEach((d) => { d.done_at = new Date().toISOString() })
     } else if (this.op === 'update') {
       out = rows.filter(match)
       out.forEach((r) => Object.assign(r, this.payload))
@@ -186,6 +193,7 @@ class Query {
     } else if (this.op === 'delete') {
       out = rows.filter(match)
       db[this.t] = rows.filter((r) => !match(r))
+      if (this.t === 'threads_kho_dang') out.forEach((d) => { const b = db.threads_kho_bai.find((x) => x.ma === d.ma); if (b) b.threads_kho_dang = null })
     }
     if (this._r) out = out.slice(this._r[0], this._r[1] + 1)
     out = out.map((r) => ({ ...r }))

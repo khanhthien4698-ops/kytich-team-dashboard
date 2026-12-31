@@ -67,7 +67,7 @@ const ghi = (loai: string, slot: string, trang_thai: string, ghi_chu?: string) =
 // 25/12 (Thiện chốt): An, Châu, Quyên đều đăng EPIX, mỗi người 5 bài/ngày. Kho Kỳ Tích tạm dừng: không ai được giao, không có chỉ tiêu.
 // Giữ giống KPI_THREADS, NGUOI_THREADS ở KhoBai.jsx.
 const KPI_THREADS = { epix: 5, kytich: 0 }
-const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
+const NGUOI_THREADS = { epix: /(^|\s)(an|châu)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
 const TAY_EPIX_TU = '2026-12-24T17:00:00Z' // từ 0h 25/12: bài tự viết (threads_kt_dang) tính là EPIX, giữ giống KhoBai.jsx
 function threadsLink(raw: string | null) {
   const t = String(raw || '').trim()

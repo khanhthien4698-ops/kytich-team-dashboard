@@ -17,10 +17,10 @@ const LOAI = { meo: 'Mẹo', 'do-cau': 'Đố câu', 'tu-vung': 'Từ vựng', h
 const vnDate = (ts) => !ts ? vnToday() : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(ts))
 // Link bài Threads bắt buộc (Thiện chốt 25/11): threads.com hoặc threads.net, dạng /@nick/post/MÃ.
 // Bỏ phần sau dấu ? và #, đưa về một dạng chuẩn để so trùng (cùng MÃ = cùng bài).
-// 25/12 (Thiện chốt): An, Châu, Quyên đều đăng EPIX, mỗi người 5 bài/ngày. Kho Kỳ Tích tạm dừng: không ai được giao, không có chỉ tiêu.
+// 31/12 (Thiện chốt): An, Châu đăng EPIX, mỗi người 5 bài/ngày (giao diện ở ThreadsDoi.jsx), Quyên thôi đăng. Kho Kỳ Tích tạm dừng: không ai được giao, không có chỉ tiêu.
 // Đổi người hoặc chỉ tiêu thì sửa 2 hằng này VÀ 2 hằng cùng tên trong supabase/functions/lich-zalo/index.ts.
 export const KPI_THREADS = { epix: 5, kytich: 0 }
-export const NGUOI_THREADS = { epix: /(^|\s)(an|châu|quyên)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
+export const NGUOI_THREADS = { epix: /(^|\s)(an|châu)$/i, kytich: /(?!)/ } // /(?!)/ = không khớp ai
 // 25/12 (Thiện yêu cầu): bài tự viết, không lấy từ kho, chỉ dán link. Lưu ở bảng threads_kt_dang (SQL 026, trước đây của kênh Kỳ Tích).
 // Từ mốc này mọi dòng trong bảng đó tính là EPIX; dòng cũ hơn vẫn là Kỳ Tích. Giữ giống TAY_EPIX_TU trong lich-zalo/index.ts.
 export const TAY_EPIX_TU = '2026-12-24T17:00:00Z' // 0h ngày 25/12 giờ Việt Nam
